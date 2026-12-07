@@ -1,0 +1,178 @@
+<Window x:Class="DcInk.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ink="clr-namespace:System.Windows.Ink;assembly=PresentationCore"
+        Title="DcInk"
+        Width="1240"
+        Height="820"
+        MinWidth="760"
+        MinHeight="520"
+        WindowStartupLocation="CenterScreen"
+        Background="#EEF2F6"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <DockPanel>
+        <!-- Top Toolbar -->
+        <Border DockPanel.Dock="Top"
+                Background="#FFFFFF"
+                BorderBrush="#DCE2EA"
+                BorderThickness="0,0,0,1"
+                Padding="12,8">
+            <DockPanel LastChildFill="False">
+                <!-- Tool Selection -->
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
+                    <RadioButton x:Name="PenToolButton"
+                                 GroupName="Tools"
+                                 Content="Bút (B)"
+                                 IsChecked="True"
+                                 Style="{StaticResource ToolToggleButtonStyle}"
+                                 Checked="PenToolButton_Checked" />
+                    <RadioButton x:Name="HighlighterToolButton"
+                                 GroupName="Tools"
+                                 Content="Đánh dấu (M)"
+                                 Style="{StaticResource ToolToggleButtonStyle}"
+                                 Checked="HighlighterToolButton_Checked" />
+                    <RadioButton x:Name="EraserToolButton"
+                                 GroupName="Tools"
+                                 Content="Tẩy (E)"
+                                 Style="{StaticResource ToolToggleButtonStyle}"
+                                 Checked="EraserToolButton_Checked" />
+
+                    <Border Width="1" Height="22" Background="#DCE2EA" Margin="10,0" />
+
+                    <!-- Colors -->
+                    <RadioButton x:Name="BlackColorButton"
+                                 GroupName="Colors"
+                                 Background="#1F242D"
+                                 Tag="#1F242D"
+                                 ToolTip="Đen"
+                                 IsChecked="True"
+                                 Style="{StaticResource ColorSwatchStyle}"
+                                 Checked="ColorSwatch_Checked" />
+                    <RadioButton x:Name="BlueColorButton"
+                                 GroupName="Colors"
+                                 Background="#2563EB"
+                                 Tag="#2563EB"
+                                 ToolTip="Xanh dương"
+                                 Style="{StaticResource ColorSwatchStyle}"
+                                 Checked="ColorSwatch_Checked" />
+                    <RadioButton x:Name="RedColorButton"
+                                 GroupName="Colors"
+                                 Background="#DC2626"
+                                 Tag="#DC2626"
+                                 ToolTip="Đỏ"
+                                 Style="{StaticResource ColorSwatchStyle}"
+                                 Checked="ColorSwatch_Checked" />
+                    <RadioButton x:Name="GreenColorButton"
+                                 GroupName="Colors"
+                                 Background="#16A34A"
+                                 Tag="#16A34A"
+                                 ToolTip="Xanh lá"
+                                 Style="{StaticResource ColorSwatchStyle}"
+                                 Checked="ColorSwatch_Checked" />
+                    <RadioButton x:Name="YellowColorButton"
+                                 GroupName="Colors"
+                                 Background="#FACC15"
+                                 Tag="#FACC15"
+                                 ToolTip="Vàng"
+                                 Style="{StaticResource ColorSwatchStyle}"
+                                 Checked="ColorSwatch_Checked" />
+
+                    <Border Width="1" Height="22" Background="#DCE2EA" Margin="10,0" />
+
+                    <!-- Stroke Size -->
+                    <TextBlock Text="Cỡ nét"
+                               VerticalAlignment="Center"
+                               Foreground="#475569"
+                               FontSize="12.5"
+                               Margin="0,0,8,0" />
+                    <Slider x:Name="SizeSlider"
+                            Width="110"
+                            Minimum="1"
+                            Maximum="24"
+                            Value="3"
+                            TickFrequency="1"
+                            IsSnapToTickEnabled="True"
+                            VerticalAlignment="Center"
+                            ValueChanged="SizeSlider_ValueChanged" />
+                    <TextBlock x:Name="SizeValueText"
+                               Text="3 px"
+                               Width="38"
+                               TextAlignment="Right"
+                               VerticalAlignment="Center"
+                               Foreground="#1F242D"
+                               FontSize="12.5"
+                               Margin="4,0,0,0" />
+                </StackPanel>
+
+                <!-- Right Actions -->
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Right">
+                    <Button x:Name="UndoButton"
+                            Content="Hoàn tác"
+                            ToolTip="Hoàn tác (Ctrl+Z)"
+                            IsEnabled="False"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Click="UndoButton_Click" />
+                    <Button x:Name="RedoButton"
+                            Content="Làm lại"
+                            ToolTip="Làm lại (Ctrl+Shift+Z)"
+                            IsEnabled="False"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Click="RedoButton_Click" />
+                    <Button x:Name="ClearButton"
+                            Content="Xóa hết"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Click="ClearButton_Click" />
+                    <Button x:Name="ExportButton"
+                            Content="Xuất PNG"
+                            ToolTip="Lưu ảnh PNG (Ctrl+S)"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Click="ExportButton_Click" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Status Bar -->
+        <Border DockPanel.Dock="Bottom"
+                Background="#FFFFFF"
+                BorderBrush="#DCE2EA"
+                BorderThickness="0,1,0,0"
+                Padding="14,6">
+            <DockPanel>
+                <TextBlock x:Name="StatusToolText"
+                           Text="Công cụ: Bút · Hỗ trợ chuột và bút cảm ứng"
+                           Foreground="#475569"
+                           FontSize="12"
+                           DockPanel.Dock="Left" />
+                <TextBlock x:Name="StrokeCountText"
+                           Text="0 nét"
+                           Foreground="#64748B"
+                           FontSize="12"
+                           DockPanel.Dock="Right" />
+            </DockPanel>
+        </Border>
+
+        <!-- Paper Surface -->
+        <Border Margin="16"
+                Background="#FFFDF9"
+                BorderBrush="#D5DCE4"
+                BorderThickness="1"
+                CornerRadius="8"
+                ClipToBounds="True">
+            <InkCanvas x:Name="DrawingCanvas"
+                       Background="#FFFDF9"
+                       EditingMode="Ink"
+                       EditingModeInverted="EraseByStroke"
+                       UseCustomCursor="False">
+                <InkCanvas.DefaultDrawingAttributes>
+                    <ink:DrawingAttributes Color="#1F242D"
+                                           Width="3"
+                                           Height="3"
+                                           FitToCurve="True"
+                                           IgnorePressure="False"
+                                           IsHighlighter="False"
+                                           StylusTip="Ellipse" />
+                </InkCanvas.DefaultDrawingAttributes>
+            </InkCanvas>
+        </Border>
+    </DockPanel>
+</Window>
