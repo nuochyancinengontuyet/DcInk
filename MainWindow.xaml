@@ -3,13 +3,14 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ink="clr-namespace:System.Windows.Ink;assembly=PresentationCore"
         Title="DcInk"
-        Width="1240"
-        Height="820"
-        MinWidth="760"
-        MinHeight="520"
+        Width="1280"
+        Height="860"
+        MinWidth="820"
+        MinHeight="560"
         WindowStartupLocation="CenterScreen"
-        Background="#EEF2F6"
-        PreviewKeyDown="Window_PreviewKeyDown">
+        Background="#E6EBF2"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        Closing="Window_Closing">
     <DockPanel>
         <!-- Top Toolbar -->
         <Border DockPanel.Dock="Top"
@@ -31,11 +32,16 @@
                                  Content="Đánh dấu (M)"
                                  Style="{StaticResource ToolToggleButtonStyle}"
                                  Checked="HighlighterToolButton_Checked" />
-                    <RadioButton x:Name="EraserToolButton"
+                    <RadioButton x:Name="StrokeEraserToolButton"
                                  GroupName="Tools"
-                                 Content="Tẩy (E)"
+                                 Content="Tẩy nét (E)"
                                  Style="{StaticResource ToolToggleButtonStyle}"
-                                 Checked="EraserToolButton_Checked" />
+                                 Checked="StrokeEraserToolButton_Checked" />
+                    <RadioButton x:Name="PointEraserToolButton"
+                                 GroupName="Tools"
+                                 Content="Tẩy điểm (D)"
+                                 Style="{StaticResource ToolToggleButtonStyle}"
+                                 Checked="PointEraserToolButton_Checked" />
 
                     <Border Width="1" Height="22" Background="#DCE2EA" Margin="10,0" />
 
@@ -79,16 +85,17 @@
 
                     <Border Width="1" Height="22" Background="#DCE2EA" Margin="10,0" />
 
-                    <!-- Stroke Size -->
-                    <TextBlock Text="Cỡ nét"
+                    <!-- Stroke / Eraser Size -->
+                    <TextBlock x:Name="SizeLabelText"
+                               Text="Cỡ nét"
                                VerticalAlignment="Center"
                                Foreground="#475569"
                                FontSize="12.5"
                                Margin="0,0,8,0" />
                     <Slider x:Name="SizeSlider"
-                            Width="110"
+                            Width="105"
                             Minimum="1"
-                            Maximum="24"
+                            Maximum="36"
                             Value="3"
                             TickFrequency="1"
                             IsSnapToTickEnabled="True"
@@ -96,7 +103,7 @@
                             ValueChanged="SizeSlider_ValueChanged" />
                     <TextBlock x:Name="SizeValueText"
                                Text="3 px"
-                               Width="38"
+                               Width="40"
                                TextAlignment="Right"
                                VerticalAlignment="Center"
                                Foreground="#1F242D"
@@ -139,40 +146,72 @@
                 Padding="14,6">
             <DockPanel>
                 <TextBlock x:Name="StatusToolText"
-                           Text="Công cụ: Bút · Hỗ trợ chuột và bút cảm ứng"
+                           Text="Trang 1200 × 840 · Bút"
                            Foreground="#475569"
                            FontSize="12"
                            DockPanel.Dock="Left" />
-                <TextBlock x:Name="StrokeCountText"
-                           Text="0 nét"
-                           Foreground="#64748B"
-                           FontSize="12"
-                           DockPanel.Dock="Right" />
+
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <TextBlock x:Name="PressureStatusText"
+                               Text="Đầu vào: Chuột / Bút cảm ứng"
+                               Foreground="#475569"
+                               FontSize="12"
+                               Margin="0,0,16,0" />
+                    <TextBlock x:Name="SaveStatusText"
+                               Text="Chưa có thay đổi"
+                               Foreground="#16A34A"
+                               FontSize="12"
+                               Margin="0,0,16,0" />
+                    <TextBlock x:Name="StrokeCountText"
+                               Text="0 nét"
+                               Foreground="#64748B"
+                               FontSize="12" />
+                </StackPanel>
             </DockPanel>
         </Border>
 
-        <!-- Paper Surface -->
-        <Border Margin="16"
-                Background="#FFFDF9"
-                BorderBrush="#D5DCE4"
-                BorderThickness="1"
-                CornerRadius="8"
-                ClipToBounds="True">
-            <InkCanvas x:Name="DrawingCanvas"
-                       Background="#FFFDF9"
-                       EditingMode="Ink"
-                       EditingModeInverted="EraseByStroke"
-                       UseCustomCursor="False">
-                <InkCanvas.DefaultDrawingAttributes>
-                    <ink:DrawingAttributes Color="#1F242D"
-                                           Width="3"
-                                           Height="3"
-                                           FitToCurve="True"
-                                           IgnorePressure="False"
-                                           IsHighlighter="False"
-                                           StylusTip="Ellipse" />
-                </InkCanvas.DefaultDrawingAttributes>
-            </InkCanvas>
-        </Border>
+        <!-- Single-Page Canvas Workspace -->
+        <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Auto"
+                      PanningMode="None"
+                      Background="#E6EBF2"
+                      Padding="24">
+            <Border Width="1200"
+                    Height="840"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Background="#FFFDF9"
+                    BorderBrush="#CBD5E1"
+                    BorderThickness="1"
+                    CornerRadius="6">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="18"
+                                      ShadowDepth="4"
+                                      Direction="270"
+                                      Opacity="0.12"
+                                      Color="#0F172A" />
+                </Border.Effect>
+                <InkCanvas x:Name="DrawingCanvas"
+                           Width="1200"
+                           Height="840"
+                           Background="#FFFDF9"
+                           EditingMode="Ink"
+                           EditingModeInverted="EraseByStroke"
+                           UseCustomCursor="False"
+                           StylusDown="DrawingCanvas_StylusEvent"
+                           StylusMove="DrawingCanvas_StylusEvent"
+                           StrokeCollected="DrawingCanvas_StrokeCollected">
+                    <InkCanvas.DefaultDrawingAttributes>
+                        <ink:DrawingAttributes Color="#1F242D"
+                                               Width="3"
+                                               Height="3"
+                                               FitToCurve="True"
+                                               IgnorePressure="False"
+                                               IsHighlighter="False"
+                                               StylusTip="Ellipse" />
+                    </InkCanvas.DefaultDrawingAttributes>
+                </InkCanvas>
+            </Border>
+        </ScrollViewer>
     </DockPanel>
 </Window>

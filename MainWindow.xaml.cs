@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -5,50 +6,206 @@ using System.Windows.Ink;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Microsoft.Win32;
 
 namespace DcInk;
 
 public partial class MainWindow : Window
 {
+    private const int PageWidth = 1200;
+    private const int PageHeight = 840;
+
     private enum ToolMode
     {
         Pen,
         Highlighter,
-        Eraser
+        StrokeEraser,
+        PointEraser
     }
 
     private sealed record StrokeChange(StrokeCollection Added, StrokeCollection Removed);
 
     private readonly Stack<StrokeChange> _undoStack = new();
     private readonly Stack<StrokeChange> _redoStack = new();
+    private readonly DispatcherTimer _autoSaveTimer;
 
     private ToolMode _currentTool = ToolMode.Pen;
     private Color _penColor = (Color)ColorConverter.ConvertFromString("#1F242D");
     private Color _highlighterColor = (Color)ColorConverter.ConvertFromString("#FACC15");
     private double _penSize = 3;
     private double _highlighterSize = 18;
+    private double _eraserSize = 16;
     private bool _isApplyingHistory;
+    private bool _isLoading;
+    private bool _hasUnsavedChanges;
 
     public MainWindow()
     {
         InitializeComponent();
+
+        _autoSaveTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(400)
+        };
+        _autoSaveTimer.Tick += AutoSaveTimer_Tick;
+
         DrawingCanvas.Strokes.StrokesChanged += Strokes_StrokesChanged;
+
+        LoadSavedStrokes();
         ApplyDrawingAttributes();
         UpdateHistoryButtons();
+        UpdateStylusDeviceStatus();
         UpdateStatusBar();
+    }
+
+    private void LoadSavedStrokes()
+    {
+        var saved = InkStorage.Load();
+        if (saved.Count == 0)
+        {
+            SaveStatusText.Text = "Tự lưu bật";
+            return;
+        }
+
+        _isLoading = true;
+        _isApplyingHistory = true;
+        try
+        {
+            DrawingCanvas.Strokes.Add(saved);
+        }
+        finally
+        {
+            _isApplyingHistory = false;
+            _isLoading = false;
+        }
+
+        SaveStatusText.Text = $"Đã khôi phục {saved.Count} nét";
+    }
+
+    private void ScheduleAutoSave()
+    {
+        _hasUnsavedChanges = true;
+        if (SaveStatusText is not null)
+        {
+            SaveStatusText.Text = "Đang tự lưu...";
+        }
+
+        _autoSaveTimer.Stop();
+        _autoSaveTimer.Start();
+    }
+
+    private void AutoSaveTimer_Tick(object? sender, EventArgs e)
+    {
+        _autoSaveTimer.Stop();
+        FlushAutoSave();
+    }
+
+    private void FlushAutoSave()
+    {
+        if (!_hasUnsavedChanges)
+        {
+            return;
+        }
+
+        try
+        {
+            InkStorage.Save(DrawingCanvas.Strokes);
+            _hasUnsavedChanges = false;
+            if (SaveStatusText is not null)
+            {
+                SaveStatusText.Text = $"Đã tự lưu · {DateTime.Now:HH:mm:ss}";
+            }
+        }
+        catch
+        {
+            if (SaveStatusText is not null)
+            {
+                SaveStatusText.Text = "Lỗi tự lưu";
+            }
+        }
+    }
+
+    private void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        _autoSaveTimer.Stop();
+        FlushAutoSave();
     }
 
     private void Strokes_StrokesChanged(object sender, StrokeCollectionChangedEventArgs e)
     {
-        if (!_isApplyingHistory && (e.Added.Count > 0 || e.Removed.Count > 0))
+        if (e.Added.Count > 0 || e.Removed.Count > 0)
         {
-            _undoStack.Push(new StrokeChange(new StrokeCollection(e.Added), new StrokeCollection(e.Removed)));
-            _redoStack.Clear();
-            UpdateHistoryButtons();
+            if (!_isApplyingHistory)
+            {
+                _undoStack.Push(new StrokeChange(new StrokeCollection(e.Added), new StrokeCollection(e.Removed)));
+                _redoStack.Clear();
+                UpdateHistoryButtons();
+            }
+
+            if (!_isLoading)
+            {
+                ScheduleAutoSave();
+            }
         }
 
         UpdateStatusBar();
+    }
+
+    private void UpdateStylusDeviceStatus()
+    {
+        if (PressureStatusText is null)
+        {
+            return;
+        }
+
+        var hasStylus = Tablet.TabletDevices
+            .Cast<TabletDevice>()
+            .Any(device => device.Type == TabletDeviceType.Stylus);
+
+        PressureStatusText.Text = hasStylus
+            ? "Bút cảm ứng sẵn sàng (bật lực nhấn)"
+            : "Chuột (chưa phát hiện bút cảm ứng)";
+    }
+
+    private void DrawingCanvas_StylusEvent(object sender, StylusEventArgs e)
+    {
+        if (PressureStatusText is null || e.StylusDevice is null)
+        {
+            return;
+        }
+
+        if (e.StylusDevice.TabletDevice?.Type != TabletDeviceType.Stylus)
+        {
+            return;
+        }
+
+        var points = e.GetStylusPoints(DrawingCanvas);
+        if (points.Count == 0)
+        {
+            return;
+        }
+
+        var pressure = points[^1].PressureFactor;
+        var modeLabel = e.Inverted ? "Đầu tẩy bút" : "Bút cảm ứng";
+        PressureStatusText.Text = $"{modeLabel} · Lực nhấn: {Math.Round(pressure * 100):0}%";
+    }
+
+    private void DrawingCanvas_StrokeCollected(object sender, InkCanvasStrokeCollectedEventArgs e)
+    {
+        if (PressureStatusText is null || e.Stroke.StylusPoints.Count == 0)
+        {
+            return;
+        }
+
+        var minPressure = e.Stroke.StylusPoints.Min(p => p.PressureFactor);
+        var maxPressure = e.Stroke.StylusPoints.Max(p => p.PressureFactor);
+
+        if (Math.Abs(maxPressure - minPressure) > 0.01f)
+        {
+            PressureStatusText.Text =
+                $"Lực nhấn nét vừa vẽ: {Math.Round(minPressure * 100):0}% – {Math.Round(maxPressure * 100):0}%";
+        }
     }
 
     private void ApplyDrawingAttributes()
@@ -58,9 +215,17 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (_currentTool == ToolMode.Eraser)
+        if (_currentTool == ToolMode.StrokeEraser)
         {
             DrawingCanvas.EditingMode = InkCanvasEditingMode.EraseByStroke;
+            UpdateStatusBar();
+            return;
+        }
+
+        if (_currentTool == ToolMode.PointEraser)
+        {
+            DrawingCanvas.EraserShape = new EllipseStylusShape(_eraserSize, _eraserSize);
+            DrawingCanvas.EditingMode = InkCanvasEditingMode.EraseByPoint;
             UpdateStatusBar();
             return;
         }
@@ -87,17 +252,27 @@ public partial class MainWindow : Window
 
     private void SyncControlsToCurrentTool()
     {
-        if (SizeSlider is null || SizeValueText is null)
+        if (SizeSlider is null || SizeValueText is null || SizeLabelText is null)
         {
             return;
         }
 
-        var size = _currentTool == ToolMode.Highlighter ? _highlighterSize : _penSize;
+        var size = _currentTool switch
+        {
+            ToolMode.Highlighter => _highlighterSize,
+            ToolMode.PointEraser => _eraserSize,
+            _ => _penSize
+        };
+
+        SizeLabelText.Text = _currentTool == ToolMode.PointEraser ? "Cỡ tẩy" : "Cỡ nét";
         SizeSlider.Value = size;
         SizeValueText.Text = $"{(int)size} px";
 
-        var activeColor = _currentTool == ToolMode.Highlighter ? _highlighterColor : _penColor;
-        SelectColorSwatch(activeColor);
+        if (_currentTool is ToolMode.Pen or ToolMode.Highlighter)
+        {
+            var activeColor = _currentTool == ToolMode.Highlighter ? _highlighterColor : _penColor;
+            SelectColorSwatch(activeColor);
+        }
     }
 
     private void SelectColorSwatch(Color color)
@@ -113,7 +288,7 @@ public partial class MainWindow : Window
 
         foreach (var swatch in swatches)
         {
-            if (swatch.Tag is string hex &&
+            if (swatch?.Tag is string hex &&
                 (Color)ColorConverter.ConvertFromString(hex) == color)
             {
                 swatch.IsChecked = true;
@@ -136,9 +311,17 @@ public partial class MainWindow : Window
         ApplyDrawingAttributes();
     }
 
-    private void EraserToolButton_Checked(object sender, RoutedEventArgs e)
+    private void StrokeEraserToolButton_Checked(object sender, RoutedEventArgs e)
     {
-        _currentTool = ToolMode.Eraser;
+        _currentTool = ToolMode.StrokeEraser;
+        SyncControlsToCurrentTool();
+        ApplyDrawingAttributes();
+    }
+
+    private void PointEraserToolButton_Checked(object sender, RoutedEventArgs e)
+    {
+        _currentTool = ToolMode.PointEraser;
+        SyncControlsToCurrentTool();
         ApplyDrawingAttributes();
     }
 
@@ -157,7 +340,7 @@ public partial class MainWindow : Window
         else
         {
             _penColor = selectedColor;
-            if (_currentTool == ToolMode.Eraser)
+            if (_currentTool is ToolMode.StrokeEraser or ToolMode.PointEraser)
             {
                 PenToolButton.IsChecked = true;
                 return;
@@ -177,16 +360,20 @@ public partial class MainWindow : Window
         var size = Math.Round(e.NewValue);
         SizeValueText.Text = $"{(int)size} px";
 
-        if (_currentTool == ToolMode.Highlighter)
+        switch (_currentTool)
         {
-            _highlighterSize = size;
-        }
-        else
-        {
-            _penSize = size;
+            case ToolMode.Highlighter:
+                _highlighterSize = size;
+                break;
+            case ToolMode.PointEraser:
+                _eraserSize = size;
+                break;
+            default:
+                _penSize = size;
+                break;
         }
 
-        if (_currentTool != ToolMode.Eraser)
+        if (_currentTool != ToolMode.StrokeEraser)
         {
             ApplyDrawingAttributes();
         }
@@ -284,13 +471,10 @@ public partial class MainWindow : Window
             return;
         }
 
-        var width = Math.Max(1, (int)Math.Ceiling(DrawingCanvas.ActualWidth));
-        var height = Math.Max(1, (int)Math.Ceiling(DrawingCanvas.ActualHeight));
-
         var dpi = VisualTreeHelper.GetDpi(DrawingCanvas);
         var renderTarget = new RenderTargetBitmap(
-            (int)Math.Ceiling(width * dpi.DpiScaleX),
-            (int)Math.Ceiling(height * dpi.DpiScaleY),
+            (int)Math.Ceiling(PageWidth * dpi.DpiScaleX),
+            (int)Math.Ceiling(PageHeight * dpi.DpiScaleY),
             dpi.PixelsPerInchX,
             dpi.PixelsPerInchY,
             PixelFormats.Pbgra32);
@@ -343,7 +527,11 @@ public partial class MainWindow : Window
                     e.Handled = true;
                     return;
                 case Key.E:
-                    EraserToolButton.IsChecked = true;
+                    StrokeEraserToolButton.IsChecked = true;
+                    e.Handled = true;
+                    return;
+                case Key.D:
+                    PointEraserToolButton.IsChecked = true;
                     e.Handled = true;
                     return;
             }
@@ -371,11 +559,12 @@ public partial class MainWindow : Window
             {
                 ToolMode.Pen => "Bút",
                 ToolMode.Highlighter => "Đánh dấu",
-                ToolMode.Eraser => "Tẩy nét",
+                ToolMode.StrokeEraser => "Tẩy nét",
+                ToolMode.PointEraser => "Tẩy điểm",
                 _ => "Bút"
             };
 
-            StatusToolText.Text = $"Công cụ: {toolName} · Hỗ trợ chuột và bút cảm ứng";
+            StatusToolText.Text = $"Trang {PageWidth} × {PageHeight} · {toolName}";
         }
 
         if (StrokeCountText is not null && DrawingCanvas is not null)

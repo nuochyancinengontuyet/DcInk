@@ -3,10 +3,12 @@
 Ứng dụng Windows ghi chú bài học và vẽ bản vẽ offline, xây dựng bằng **C# + WPF (`InkCanvas`)**.
 
 ## Tính năng hiện tại
-- Chạy offline trực tiếp qua `DcInk.exe`, không cần trình duyệt hay kết nối mạng.
-- Vẽ mượt bằng chuột hoặc bút cảm ứng (hỗ trợ lực nhấn và đầu tẩy đảo ngược của bút cảm ứng).
-- Công cụ **Bút**, **Đánh dấu**, **Tẩy nét**, chọn màu và cỡ nét.
-- **Hoàn tác / Làm lại**, **Xóa hết**, và **Xuất PNG**.
+- **Canvas một trang cố định (1200 × 840 px)** chạy hoàn toàn offline qua `DcInk.exe`.
+- **Hỗ trợ chuột và bút cảm ứng**: bật lực nhấn (`IgnorePressure = false`), làm mịn nét (`FitToCurve`), tự chuyển sang tẩy nét khi lật đầu tẩy của bút, và hiển thị trạng thái lực nhấn trực tiếp trên thanh trạng thái.
+- **Công cụ vẽ & tẩy**: **Bút**, **Đánh dấu**, **Tẩy nét**, **Tẩy điểm** (chỉnh được cỡ tẩy), chọn màu và cỡ nét.
+- **Hoàn tác / Làm lại** (`Undo`/`Redo`) cho mọi thao tác vẽ, tẩy nét, tẩy điểm và xóa hết.
+- **Tự lưu cục bộ (`.isf`)**: tự động lưu tại `%LocalAppData%\DcInk\autosave.isf` sau mỗi thay đổi và khi đóng ứng dụng, mở lại đúng nguyên nét vẽ và dữ liệu lực nhấn.
+- **Xuất PNG** toàn bộ trang 1200 × 840 px.
 
 ## Yêu cầu & chạy trên Windows
 - Windows 10/11
@@ -30,6 +32,7 @@ dotnet run
 | `B` | Bút |
 | `M` | Đánh dấu |
 | `E` | Tẩy nét |
+| `D` | Tẩy điểm |
 | `Ctrl + Z` | Hoàn tác |
 | `Ctrl + Shift + Z` hoặc `Ctrl + Y` | Làm lại |
 | `Ctrl + S` | Xuất PNG |
