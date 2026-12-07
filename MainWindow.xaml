@@ -161,7 +161,8 @@
                             Style="{StaticResource ToolbarButtonStyle}"
                             Click="RedoButton_Click" />
                     <Button x:Name="ClearButton"
-                            Content="Xóa trang này"
+                            Content="Xóa toàn bộ nét"
+                            ToolTip="Xóa toàn bộ nét trên trang hiện tại (có thể Hoàn tác)"
                             Style="{StaticResource ToolbarButtonStyle}"
                             Click="ClearButton_Click" />
                     <Border Width="1" Height="22" Background="#DCE2EA" Margin="8,0" />
@@ -286,26 +287,6 @@
                     </DockPanel>
                 </Border>
 
-                <!-- Page Actions -->
-                <Border DockPanel.Dock="Bottom"
-                        Padding="8"
-                        BorderBrush="#E2E8F0"
-                        BorderThickness="0,1,0,0"
-                        Background="#FFFFFF">
-                    <UniformGrid Columns="2">
-                        <Button x:Name="RenamePageButton"
-                                Content="Đổi tên"
-                                ToolTip="Đổi tên trang đang chọn (F2)"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Click="RenamePageButton_Click" />
-                        <Button x:Name="DeletePageButton"
-                                Content="Xóa trang"
-                                ToolTip="Xóa trang đang chọn"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Click="DeletePageButton_Click" />
-                    </UniformGrid>
-                </Border>
-
                 <!-- Page List -->
                 <ListBox x:Name="PageListBox"
                          BorderThickness="0"
@@ -347,28 +328,63 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <StackPanel>
-                                <TextBlock Text="{Binding Title}"
-                                           FontWeight="SemiBold"
-                                           FontSize="13"
-                                           Foreground="#1F242D"
-                                           TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding StrokeCountLabel}"
-                                           FontSize="11.5"
-                                           Margin="0,2,0,0">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Foreground" Value="#64748B" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasLoadError}" Value="True">
-                                                    <Setter Property="Foreground" Value="#DC2626" />
-                                                    <Setter Property="FontWeight" Value="SemiBold" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </StackPanel>
+                            <DockPanel LastChildFill="True" Background="Transparent" ContextMenuOpening="PageItem_ContextMenuOpening">
+                                <DockPanel.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Đổi tên"
+                                                  InputGestureText="F2"
+                                                  Click="PageMenuRename_Click" />
+                                        <MenuItem Header="Xóa trang"
+                                                  Click="PageMenuDelete_Click" />
+                                    </ContextMenu>
+                                </DockPanel.ContextMenu>
+
+                                <Button DockPanel.Dock="Right"
+                                        Content="⋯"
+                                        ToolTip="Tùy chọn trang"
+                                        Width="26"
+                                        Height="26"
+                                        Padding="0"
+                                        Margin="6,0,0,0"
+                                        VerticalAlignment="Center"
+                                        FontSize="15"
+                                        FontWeight="Bold"
+                                        Style="{StaticResource ToolbarButtonStyle}"
+                                        Click="PageMenuButton_Click">
+                                    <Button.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Đổi tên"
+                                                      InputGestureText="F2"
+                                                      Click="PageMenuRename_Click" />
+                                            <MenuItem Header="Xóa trang"
+                                                      Click="PageMenuDelete_Click" />
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
+                                </Button>
+
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Title}"
+                                               FontWeight="SemiBold"
+                                               FontSize="13"
+                                               Foreground="#1F242D"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding StrokeCountLabel}"
+                                               FontSize="11.5"
+                                               Margin="0,2,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="#64748B" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasLoadError}" Value="True">
+                                                        <Setter Property="Foreground" Value="#DC2626" />
+                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </StackPanel>
+                            </DockPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>

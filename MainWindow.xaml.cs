@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Ink;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -164,7 +165,6 @@ public partial class MainWindow : Window
         }
 
         UpdateHistoryButtons();
-        UpdatePageButtons();
         UpdateStatusBar();
     }
 
@@ -315,7 +315,99 @@ public partial class MainWindow : Window
 
     private void PageListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        RenameCurrentPage();
+        if (e.OriginalSource is DependencyObject source && FindVisualParent<Button>(source) is not null)
+        {
+            return;
+        }
+
+        if (_currentPage is not null)
+        {
+            RenamePage(_currentPage);
+        }
+    }
+
+    private static T? FindVisualParent<T>(DependencyObject child) where T : DependencyObject
+    {
+        var current = VisualTreeHelper.GetParent(child);
+        while (current is not null)
+        {
+            if (current is T match)
+            {
+                return match;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return null;
+    }
+
+    private void PageMenuButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { ContextMenu: { } menu } button)
+        {
+            return;
+        }
+
+        PreparePageContextMenu(menu, button.DataContext as NotebookPage);
+        menu.PlacementTarget = button;
+        menu.Placement = PlacementMode.Bottom;
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
+    private void PageItem_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (sender is FrameworkElement { ContextMenu: { } menu } element)
+        {
+            PreparePageContextMenu(menu, element.DataContext as NotebookPage);
+        }
+    }
+
+    private void PreparePageContextMenu(ContextMenu menu, NotebookPage? page)
+    {
+        menu.DataContext = page;
+        foreach (var item in menu.Items.OfType<MenuItem>())
+        {
+            if (string.Equals(item.Header as string, "Xóa trang", StringComparison.Ordinal))
+            {
+                item.IsEnabled = _pages.Count > 1;
+            }
+        }
+    }
+
+    private void PageMenuRename_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetMenuTargetPage(sender) is { } page)
+        {
+            RenamePage(page);
+        }
+    }
+
+    private void PageMenuDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetMenuTargetPage(sender) is { } page)
+        {
+            DeletePage(page);
+        }
+    }
+
+    private static NotebookPage? GetMenuTargetPage(object sender)
+    {
+        if (sender is MenuItem menuItem)
+        {
+            if (menuItem.DataContext is NotebookPage page)
+            {
+                return page;
+            }
+
+            if (menuItem.Parent is ContextMenu { DataContext: NotebookPage parentPage })
+            {
+                return parentPage;
+            }
+        }
+
+        return null;
     }
 
     private void AddPageButton_Click(object sender, RoutedEventArgs e) => CreateNewPage();
@@ -338,41 +430,32 @@ public partial class MainWindow : Window
         SwitchToPage(newPage, markManifestDirty: true);
     }
 
-    private void RenamePageButton_Click(object sender, RoutedEventArgs e) => RenameCurrentPage();
-
-    private void RenameCurrentPage()
+    private void RenamePage(NotebookPage targetPage)
     {
-        if (_currentPage is null)
-        {
-            return;
-        }
-
-        var dialog = new RenamePageDialog(_currentPage.Title)
+        var dialog = new RenamePageDialog(targetPage.Title)
         {
             Owner = this
         };
 
         if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.PageTitle))
         {
-            _currentPage.Title = dialog.PageTitle;
+            targetPage.Title = dialog.PageTitle;
             _manifestDirty = true;
             ScheduleAutoSave();
             UpdateStatusBar();
         }
     }
 
-    private void DeletePageButton_Click(object sender, RoutedEventArgs e) => DeleteCurrentPage();
-
-    private void DeleteCurrentPage()
+    private void DeletePage(NotebookPage targetPage)
     {
-        if (_currentPage is null || _pages.Count <= 1)
+        if (_pages.Count <= 1)
         {
             return;
         }
 
         var confirm = MessageBox.Show(
             this,
-            $"Xóa trang \"{_currentPage.Title}\" cùng toàn bộ {_currentPage.StrokeCount} nét vẽ?",
+            $"Xóa trang \"{targetPage.Title}\" cùng toàn bộ {targetPage.StrokeCount} nét vẽ khỏi sổ?",
             "Xóa trang",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
@@ -382,37 +465,56 @@ public partial class MainWindow : Window
             return;
         }
 
-        var removedPage = _currentPage;
-        var index = _pages.IndexOf(removedPage);
-        var remainingPages = _pages.Where(p => !ReferenceEquals(p, removedPage)).ToList();
-        var nextPage = remainingPages[Math.Min(index, remainingPages.Count - 1)];
+        var index = _pages.IndexOf(targetPage);
+        if (index < 0)
+        {
+            return;
+        }
+
+        var remainingPages = _pages.Where(p => !ReferenceEquals(p, targetPage)).ToList();
+        var isDeletingCurrent = ReferenceEquals(_currentPage, targetPage);
+        var nextActivePage = isDeletingCurrent
+            ? remainingPages[Math.Min(index, remainingPages.Count - 1)]
+            : _currentPage ?? remainingPages[0];
 
         // Save updated page manifest BEFORE deleting the old stroke file.
         _autoSaveTimer.Stop();
         try
         {
-            NotebookStorage.SaveManifest(remainingPages, nextPage.Id);
+            NotebookStorage.SaveManifest(remainingPages, nextActivePage.Id);
         }
         catch (Exception ex)
         {
             SetSaveStatus("Lỗi lưu danh sách trang", SaveErrorBrush);
             MessageBox.Show(
                 this,
-                $"Không thể lưu danh sách trang mới nên chưa xóa trang \"{removedPage.Title}\":\n{ex.Message}",
+                $"Không thể lưu danh sách trang mới nên chưa xóa trang \"{targetPage.Title}\":\n{ex.Message}",
                 "Lỗi xóa trang",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
             return;
         }
 
-        removedPage.Strokes.StrokesChanged -= Strokes_StrokesChanged;
-        _pages.Remove(removedPage);
-        _dirtyPageIds.Remove(removedPage.Id);
+        if (isDeletingCurrent)
+        {
+            targetPage.Strokes.StrokesChanged -= Strokes_StrokesChanged;
+        }
+
+        _pages.Remove(targetPage);
+        _dirtyPageIds.Remove(targetPage.Id);
         _manifestDirty = false;
 
-        _currentPage = null;
-        SwitchToPage(nextPage, markManifestDirty: false);
-        NotebookStorage.DeletePageFile(removedPage.Id);
+        if (isDeletingCurrent)
+        {
+            _currentPage = null;
+            SwitchToPage(nextActivePage, markManifestDirty: false);
+        }
+        else
+        {
+            UpdateStatusBar();
+        }
+
+        NotebookStorage.DeletePageFile(targetPage.Id);
         SetSaveStatus($"Đã xóa trang · {DateTime.Now:HH:mm:ss}", SaveOkBrush);
     }
 
@@ -995,7 +1097,10 @@ public partial class MainWindow : Window
                     e.Handled = true;
                     return;
                 case Key.F2:
-                    RenameCurrentPage();
+                    if (_currentPage is not null)
+                    {
+                        RenamePage(_currentPage);
+                    }
                     e.Handled = true;
                     return;
                 case Key.F9:
@@ -1016,14 +1121,6 @@ public partial class MainWindow : Window
         if (RedoButton is not null)
         {
             RedoButton.IsEnabled = _currentPage is { RedoStack.Count: > 0 };
-        }
-    }
-
-    private void UpdatePageButtons()
-    {
-        if (DeletePageButton is not null)
-        {
-            DeletePageButton.IsEnabled = _pages.Count > 1;
         }
     }
 
