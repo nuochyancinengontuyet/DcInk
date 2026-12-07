@@ -256,6 +256,11 @@ public partial class MainWindow : Window
                 _dirtyPageIds.Remove(pageId);
             }
 
+            if (!_manifestDirty && !NotebookStorage.ManifestExists())
+            {
+                _manifestDirty = true;
+            }
+
             if (_manifestDirty && _currentPage is not null)
             {
                 NotebookStorage.SaveManifest(_pages, _currentPage.Id);

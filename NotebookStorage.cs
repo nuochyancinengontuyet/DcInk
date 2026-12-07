@@ -113,6 +113,12 @@ public static class NotebookStorage
         return new NotebookState([firstPage], firstPage.Id, loadErrors);
     }
 
+    public static bool ManifestExists(string? dataDirectory = null)
+    {
+        var root = dataDirectory ?? DefaultDataDirectory;
+        return File.Exists(Path.Combine(root, "notebook.json"));
+    }
+
     public static void SaveAll(IEnumerable<NotebookPage> pages, string activePageId, string? dataDirectory = null)
     {
         var pageList = pages.ToList();
