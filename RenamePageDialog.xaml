@@ -6,7 +6,10 @@
         SizeToContent="Height"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
-        Background="Transparent">
+        Background="Transparent"
+        FontFamily="{StaticResource AppFontFamily}"
+        TextOptions.TextFormattingMode="Ideal"
+        TextOptions.TextRenderingMode="ClearType">
     <Border Background="{DynamicResource SurfaceGlassBrush}" Padding="18">
         <StackPanel>
             <TextBlock Text="Tên trang mới:"

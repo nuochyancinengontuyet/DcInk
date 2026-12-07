@@ -113,6 +113,38 @@ public partial class MainWindow : Window
         SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;
     }
 
+    private void Window_StateChanged(object? sender, EventArgs e)
+    {
+        if (RootChromeGrid is not null)
+        {
+            RootChromeGrid.Margin = WindowState == WindowState.Maximized
+                ? new Thickness(7)
+                : new Thickness(0);
+        }
+
+        if (MaximizeRestoreButton is not null)
+        {
+            MaximizeRestoreButton.Content = WindowState == WindowState.Maximized ? "❐" : "□";
+        }
+    }
+
+    private void MinimizeButton_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState.Minimized;
+    }
+
+    private void MaximizeRestoreButton_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+    }
+
+    private void CloseButton_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
+    }
+
     private void ThemeMenu_Click(object sender, RoutedEventArgs e)
     {
         if (sender is MenuItem { Tag: string tag } &&
@@ -731,8 +763,8 @@ public partial class MainWindow : Window
             .Any(device => device.Type == TabletDeviceType.Stylus);
 
         PressureStatusText.Text = hasStylus
-            ? "Bút cảm ứng sẵn sàng (bật lực nhấn)"
-            : "Chuột (chưa phát hiện bút cảm ứng)";
+            ? "Bút cảm ứng"
+            : "Chuột";
     }
 
     private void DrawingCanvas_StylusEvent(object sender, StylusEventArgs e)

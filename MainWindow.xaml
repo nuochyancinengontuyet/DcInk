@@ -9,15 +9,59 @@
         MinHeight="520"
         WindowStartupLocation="CenterScreen"
         Background="Transparent"
+        FontFamily="{StaticResource AppFontFamily}"
+        TextOptions.TextFormattingMode="Ideal"
+        TextOptions.TextRenderingMode="ClearType"
         PreviewKeyDown="Window_PreviewKeyDown"
+        StateChanged="Window_StateChanged"
         Closing="Window_Closing"
         Closed="Window_Closed">
-    <Grid Background="{DynamicResource WindowBackdropTintBrush}">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="34"
+                      GlassFrameThickness="-1"
+                      ResizeBorderThickness="6"
+                      CornerRadius="8"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+    <Grid x:Name="RootChromeGrid" Background="{DynamicResource WindowBackdropTintBrush}">
         <DockPanel>
+            <!-- Seamless Frosted-Glass Title Bar -->
+            <Grid DockPanel.Dock="Top" Height="34" Background="Transparent">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <Ellipse Width="8" Height="8" Fill="{DynamicResource AccentBrush}" Margin="0,1,8,0" />
+                    <TextBlock Text="DcInk"
+                               FontFamily="{StaticResource DisplayFontFamily}"
+                               FontWeight="SemiBold"
+                               FontSize="13"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Margin="0,0,6,0"
+                            WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Button Content="─"
+                            ToolTip="Thu nhỏ"
+                            Style="{StaticResource TitleBarButtonStyle}"
+                            Click="MinimizeButton_Click" />
+                    <Button x:Name="MaximizeRestoreButton"
+                            Content="□"
+                            ToolTip="Phóng to / Khôi phục"
+                            Style="{StaticResource TitleBarButtonStyle}"
+                            Click="MaximizeRestoreButton_Click" />
+                    <Button Content="✕"
+                            ToolTip="Đóng"
+                            Style="{StaticResource TitleBarCloseButtonStyle}"
+                            Click="CloseButton_Click" />
+                </StackPanel>
+            </Grid>
+
             <!-- Floating Frosted-Glass Top Toolbar -->
             <Border x:Name="TopToolbarBorder"
                     DockPanel.Dock="Top"
-                    Margin="10,8,10,6"
+                    Margin="10,2,10,6"
                     CornerRadius="12"
                     Background="{DynamicResource SurfaceGlassBrush}"
                     BorderBrush="{DynamicResource BorderSubtleBrush}"
@@ -297,9 +341,14 @@
                     BorderBrush="{DynamicResource BorderSubtleBrush}"
                     BorderThickness="1"
                     Padding="10,4">
-                <DockPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
                     <!-- Quick Page Navigation & Status -->
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
                         <Button x:Name="PrevPageButton"
                                 Content="◀"
                                 ToolTip="Trang trước (Ctrl+PageUp)"
@@ -328,12 +377,13 @@
                                    Text="Trang 1 · Trơn · Bút"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    FontSize="12"
+                                   TextTrimming="CharacterEllipsis"
                                    VerticalAlignment="Center" />
                     </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Right">
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="PressureStatusText"
-                                   Text="Chuột / Bút cảm ứng"
+                                   Text="Chuột"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    FontSize="12"
                                    VerticalAlignment="Center"
@@ -389,7 +439,7 @@
                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                    FontSize="12" />
                     </StackPanel>
-                </DockPanel>
+                </Grid>
             </Border>
 
             <!-- Floating Frosted-Glass Left Notebook Sidebar -->
@@ -409,8 +459,9 @@
                             BorderBrush="{DynamicResource DividerBrush}"
                             BorderThickness="0,0,0,1"
                             Background="{DynamicResource SurfaceGlassBrush}">
-                        <DockPanel>
+                        <DockPanel LastChildFill="False">
                             <TextBlock Text="Sổ trang"
+                                       FontFamily="{StaticResource DisplayFontFamily}"
                                        FontWeight="SemiBold"
                                        FontSize="13.5"
                                        Foreground="{DynamicResource TextPrimaryBrush}"
