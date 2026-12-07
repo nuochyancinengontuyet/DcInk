@@ -1,0 +1,36 @@
+<Window x:Class="DcInk.RenamePageDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Đổi tên trang"
+        Width="360"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="#FFFFFF">
+    <StackPanel Margin="18">
+        <TextBlock Text="Tên trang mới:"
+                   Foreground="#334155"
+                   FontSize="13"
+                   Margin="0,0,0,8" />
+        <TextBox x:Name="TitleTextBox"
+                 FontSize="13.5"
+                 Padding="8,6"
+                 BorderBrush="#CBD5E1"
+                 BorderThickness="1"
+                 Margin="0,0,0,16" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Hủy"
+                    IsCancel="True"
+                    Padding="14,6"
+                    Margin="0,0,8,0"
+                    Style="{StaticResource ToolbarButtonStyle}" />
+            <Button Content="Lưu tên"
+                    IsDefault="True"
+                    Padding="14,6"
+                    Background="#1F242D"
+                    Foreground="#FFFFFF"
+                    Style="{StaticResource ToolbarButtonStyle}"
+                    Click="ConfirmButton_Click" />
+        </StackPanel>
+    </StackPanel>
+</Window>

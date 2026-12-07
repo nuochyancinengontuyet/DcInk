@@ -3,10 +3,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ink="clr-namespace:System.Windows.Ink;assembly=PresentationCore"
         Title="DcInk"
-        Width="1280"
-        Height="860"
-        MinWidth="820"
-        MinHeight="560"
+        Width="1440"
+        Height="880"
+        MinWidth="960"
+        MinHeight="580"
         WindowStartupLocation="CenterScreen"
         Background="#E6EBF2"
         PreviewKeyDown="Window_PreviewKeyDown"
@@ -126,14 +126,20 @@
                             Style="{StaticResource ToolbarButtonStyle}"
                             Click="RedoButton_Click" />
                     <Button x:Name="ClearButton"
-                            Content="Xóa hết"
+                            Content="Xóa trang này"
                             Style="{StaticResource ToolbarButtonStyle}"
                             Click="ClearButton_Click" />
-                    <Button x:Name="ExportButton"
+                    <Border Width="1" Height="22" Background="#DCE2EA" Margin="8,0" />
+                    <Button x:Name="ExportPngButton"
                             Content="Xuất PNG"
-                            ToolTip="Lưu ảnh PNG (Ctrl+S)"
+                            ToolTip="Xuất trang hiện tại ra PNG (Ctrl+S)"
                             Style="{StaticResource ToolbarButtonStyle}"
-                            Click="ExportButton_Click" />
+                            Click="ExportPngButton_Click" />
+                    <Button x:Name="ExportPdfButton"
+                            Content="Xuất PDF"
+                            ToolTip="Xuất toàn bộ sổ ra PDF nhiều trang (Ctrl+P)"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Click="ExportPdfButton_Click" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -146,7 +152,7 @@
                 Padding="14,6">
             <DockPanel>
                 <TextBlock x:Name="StatusToolText"
-                           Text="Trang 1200 × 840 · Bút"
+                           Text="Trang 1/1 · 1200 × 840 · Bút"
                            Foreground="#475569"
                            FontSize="12"
                            DockPanel.Dock="Left" />
@@ -158,7 +164,7 @@
                                FontSize="12"
                                Margin="0,0,16,0" />
                     <TextBlock x:Name="SaveStatusText"
-                               Text="Chưa có thay đổi"
+                               Text="Tự lưu bật"
                                Foreground="#16A34A"
                                FontSize="12"
                                Margin="0,0,16,0" />
@@ -170,7 +176,117 @@
             </DockPanel>
         </Border>
 
-        <!-- Single-Page Canvas Workspace -->
+        <!-- Left Notebook Pages Sidebar -->
+        <Border DockPanel.Dock="Left"
+                Width="232"
+                Background="#F8FAFC"
+                BorderBrush="#DCE2EA"
+                BorderThickness="0,0,1,0">
+            <DockPanel>
+                <!-- Sidebar Header -->
+                <Border DockPanel.Dock="Top"
+                        Padding="12,10"
+                        BorderBrush="#E2E8F0"
+                        BorderThickness="0,0,0,1"
+                        Background="#FFFFFF">
+                    <DockPanel>
+                        <TextBlock Text="Sổ trang"
+                                   FontWeight="SemiBold"
+                                   FontSize="13.5"
+                                   Foreground="#1F242D"
+                                   VerticalAlignment="Center"
+                                   DockPanel.Dock="Left" />
+                        <Button x:Name="AddPageButton"
+                                Content="+ Trang"
+                                ToolTip="Tạo trang mới (Ctrl+N)"
+                                Padding="10,4"
+                                Background="#1F242D"
+                                Foreground="#FFFFFF"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                DockPanel.Dock="Right"
+                                Click="AddPageButton_Click" />
+                    </DockPanel>
+                </Border>
+
+                <!-- Page Actions -->
+                <Border DockPanel.Dock="Bottom"
+                        Padding="8"
+                        BorderBrush="#E2E8F0"
+                        BorderThickness="0,1,0,0"
+                        Background="#FFFFFF">
+                    <UniformGrid Columns="2">
+                        <Button x:Name="RenamePageButton"
+                                Content="Đổi tên"
+                                ToolTip="Đổi tên trang đang chọn (F2)"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Click="RenamePageButton_Click" />
+                        <Button x:Name="DeletePageButton"
+                                Content="Xóa trang"
+                                ToolTip="Xóa trang đang chọn"
+                                Style="{StaticResource ToolbarButtonStyle}"
+                                Click="DeletePageButton_Click" />
+                    </UniformGrid>
+                </Border>
+
+                <!-- Page List -->
+                <ListBox x:Name="PageListBox"
+                         BorderThickness="0"
+                         Background="Transparent"
+                         Padding="8"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         SelectionChanged="PageListBox_SelectionChanged"
+                         MouseDoubleClick="PageListBox_MouseDoubleClick">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Margin" Value="0,0,0,6" />
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="Cursor" Value="Hand" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="ItemBorder"
+                                                Background="#FFFFFF"
+                                                BorderBrush="#E2E8F0"
+                                                BorderThickness="1"
+                                                CornerRadius="7"
+                                                Padding="10,8">
+                                            <ContentPresenter />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="ItemBorder" Property="BorderBrush" Value="#94A3B8" />
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="ItemBorder" Property="Background" Value="#EEF4FF" />
+                                                <Setter TargetName="ItemBorder" Property="BorderBrush" Value="#2563EB" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel>
+                                <TextBlock Text="{Binding Title}"
+                                           FontWeight="SemiBold"
+                                           FontSize="13"
+                                           Foreground="#1F242D"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding StrokeCountLabel}"
+                                           FontSize="11.5"
+                                           Foreground="#64748B"
+                                           Margin="0,2,0,0" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <!-- Page Canvas Workspace -->
         <ScrollViewer HorizontalScrollBarVisibility="Auto"
                       VerticalScrollBarVisibility="Auto"
                       PanningMode="None"

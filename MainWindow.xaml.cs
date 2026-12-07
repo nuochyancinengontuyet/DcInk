@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
@@ -24,12 +25,11 @@ public partial class MainWindow : Window
         PointEraser
     }
 
-    private sealed record StrokeChange(StrokeCollection Added, StrokeCollection Removed);
-
-    private readonly Stack<StrokeChange> _undoStack = new();
-    private readonly Stack<StrokeChange> _redoStack = new();
+    private readonly ObservableCollection<NotebookPage> _pages = [];
+    private readonly HashSet<string> _dirtyPageIds = [];
     private readonly DispatcherTimer _autoSaveTimer;
 
+    private NotebookPage? _currentPage;
     private ToolMode _currentTool = ToolMode.Pen;
     private Color _penColor = (Color)ColorConverter.ConvertFromString("#1F242D");
     private Color _highlighterColor = (Color)ColorConverter.ConvertFromString("#FACC15");
@@ -37,8 +37,8 @@ public partial class MainWindow : Window
     private double _highlighterSize = 18;
     private double _eraserSize = 16;
     private bool _isApplyingHistory;
-    private bool _isLoading;
-    private bool _hasUnsavedChanges;
+    private bool _isSwitchingPage;
+    private bool _manifestDirty;
 
     public MainWindow()
     {
@@ -50,42 +50,76 @@ public partial class MainWindow : Window
         };
         _autoSaveTimer.Tick += AutoSaveTimer_Tick;
 
-        DrawingCanvas.Strokes.StrokesChanged += Strokes_StrokesChanged;
+        PageListBox.ItemsSource = _pages;
 
-        LoadSavedStrokes();
+        LoadNotebook();
         ApplyDrawingAttributes();
-        UpdateHistoryButtons();
         UpdateStylusDeviceStatus();
         UpdateStatusBar();
     }
 
-    private void LoadSavedStrokes()
+    private void LoadNotebook()
     {
-        var saved = InkStorage.Load();
-        if (saved.Count == 0)
+        var state = NotebookStorage.Load();
+        _pages.Clear();
+        foreach (var page in state.Pages)
         {
-            SaveStatusText.Text = "Tự lưu bật";
+            _pages.Add(page);
+        }
+
+        var activePage = _pages.FirstOrDefault(p => p.Id == state.ActivePageId) ?? _pages[0];
+        SwitchToPage(activePage, markManifestDirty: false);
+
+        var totalStrokes = _pages.Sum(p => p.StrokeCount);
+        SaveStatusText.Text = totalStrokes > 0
+            ? $"Đã mở {_pages.Count} trang ({totalStrokes} nét)"
+            : "Tự lưu bật";
+    }
+
+    private void SwitchToPage(NotebookPage targetPage, bool markManifestDirty = true)
+    {
+        if (ReferenceEquals(_currentPage, targetPage))
+        {
             return;
         }
 
-        _isLoading = true;
-        _isApplyingHistory = true;
+        _isSwitchingPage = true;
         try
         {
-            DrawingCanvas.Strokes.Add(saved);
+            if (_currentPage is not null)
+            {
+                _currentPage.Strokes.StrokesChanged -= Strokes_StrokesChanged;
+            }
+
+            _currentPage = targetPage;
+            DrawingCanvas.Strokes = targetPage.Strokes;
+            _currentPage.Strokes.StrokesChanged += Strokes_StrokesChanged;
+
+            if (!ReferenceEquals(PageListBox.SelectedItem, targetPage))
+            {
+                PageListBox.SelectedItem = targetPage;
+            }
+
+            PageListBox.ScrollIntoView(targetPage);
         }
         finally
         {
-            _isApplyingHistory = false;
-            _isLoading = false;
+            _isSwitchingPage = false;
         }
 
-        SaveStatusText.Text = $"Đã khôi phục {saved.Count} nét";
+        if (markManifestDirty)
+        {
+            _manifestDirty = true;
+            ScheduleAutoSave();
+        }
+
+        UpdateHistoryButtons();
+        UpdatePageButtons();
+        UpdateStatusBar();
     }
 
     private void ScheduleAutoSave()
     {
-        _hasUnsavedChanges = true;
         if (SaveStatusText is not null)
         {
             SaveStatusText.Text = "Đang tự lưu...";
@@ -103,15 +137,30 @@ public partial class MainWindow : Window
 
     private void FlushAutoSave()
     {
-        if (!_hasUnsavedChanges)
+        if (_dirtyPageIds.Count == 0 && !_manifestDirty)
         {
             return;
         }
 
         try
         {
-            InkStorage.Save(DrawingCanvas.Strokes);
-            _hasUnsavedChanges = false;
+            foreach (var pageId in _dirtyPageIds.ToList())
+            {
+                var page = _pages.FirstOrDefault(p => p.Id == pageId);
+                if (page is not null)
+                {
+                    NotebookStorage.SavePageStrokes(page);
+                }
+            }
+
+            _dirtyPageIds.Clear();
+
+            if (_manifestDirty && _currentPage is not null)
+            {
+                NotebookStorage.SaveManifest(_pages, _currentPage.Id);
+                _manifestDirty = false;
+            }
+
             if (SaveStatusText is not null)
             {
                 SaveStatusText.Text = $"Đã tự lưu · {DateTime.Now:HH:mm:ss}";
@@ -134,22 +183,140 @@ public partial class MainWindow : Window
 
     private void Strokes_StrokesChanged(object sender, StrokeCollectionChangedEventArgs e)
     {
+        if (_currentPage is null)
+        {
+            return;
+        }
+
         if (e.Added.Count > 0 || e.Removed.Count > 0)
         {
-            if (!_isApplyingHistory)
+            if (!_isApplyingHistory && !_isSwitchingPage)
             {
-                _undoStack.Push(new StrokeChange(new StrokeCollection(e.Added), new StrokeCollection(e.Removed)));
-                _redoStack.Clear();
+                _currentPage.UndoStack.Push(
+                    new StrokeChange(new StrokeCollection(e.Added), new StrokeCollection(e.Removed)));
+                _currentPage.RedoStack.Clear();
                 UpdateHistoryButtons();
             }
 
-            if (!_isLoading)
+            _currentPage.RefreshStrokeCount();
+
+            if (!_isSwitchingPage)
             {
+                _dirtyPageIds.Add(_currentPage.Id);
                 ScheduleAutoSave();
             }
         }
 
         UpdateStatusBar();
+    }
+
+    private void PageListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isSwitchingPage || PageListBox.SelectedItem is not NotebookPage selectedPage)
+        {
+            return;
+        }
+
+        SwitchToPage(selectedPage);
+    }
+
+    private void PageListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        RenameCurrentPage();
+    }
+
+    private void AddPageButton_Click(object sender, RoutedEventArgs e) => CreateNewPage();
+
+    private void CreateNewPage()
+    {
+        var nextNumber = _pages.Count + 1;
+        var title = $"Trang {nextNumber}";
+        while (_pages.Any(p => string.Equals(p.Title, title, StringComparison.OrdinalIgnoreCase)))
+        {
+            nextNumber++;
+            title = $"Trang {nextNumber}";
+        }
+
+        var newPage = new NotebookPage(NotebookStorage.CreatePageId(), title);
+        _pages.Add(newPage);
+        _dirtyPageIds.Add(newPage.Id);
+        _manifestDirty = true;
+
+        SwitchToPage(newPage, markManifestDirty: true);
+    }
+
+    private void RenamePageButton_Click(object sender, RoutedEventArgs e) => RenameCurrentPage();
+
+    private void RenameCurrentPage()
+    {
+        if (_currentPage is null)
+        {
+            return;
+        }
+
+        var dialog = new RenamePageDialog(_currentPage.Title)
+        {
+            Owner = this
+        };
+
+        if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.PageTitle))
+        {
+            _currentPage.Title = dialog.PageTitle;
+            _manifestDirty = true;
+            ScheduleAutoSave();
+            UpdateStatusBar();
+        }
+    }
+
+    private void DeletePageButton_Click(object sender, RoutedEventArgs e) => DeleteCurrentPage();
+
+    private void DeleteCurrentPage()
+    {
+        if (_currentPage is null || _pages.Count <= 1)
+        {
+            return;
+        }
+
+        var confirm = MessageBox.Show(
+            this,
+            $"Xóa trang \"{_currentPage.Title}\" cùng toàn bộ {_currentPage.StrokeCount} nét vẽ?",
+            "Xóa trang",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (confirm != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        var removedPage = _currentPage;
+        var index = _pages.IndexOf(removedPage);
+
+        removedPage.Strokes.StrokesChanged -= Strokes_StrokesChanged;
+        _pages.Remove(removedPage);
+        _dirtyPageIds.Remove(removedPage.Id);
+        NotebookStorage.DeletePageFile(removedPage.Id);
+
+        var nextIndex = Math.Min(index, _pages.Count - 1);
+        _currentPage = null;
+        _manifestDirty = true;
+        SwitchToPage(_pages[nextIndex], markManifestDirty: true);
+        FlushAutoSave();
+    }
+
+    private void NavigateRelativePage(int offset)
+    {
+        if (_currentPage is null || _pages.Count <= 1)
+        {
+            return;
+        }
+
+        var currentIndex = _pages.IndexOf(_currentPage);
+        var nextIndex = currentIndex + offset;
+        if (nextIndex >= 0 && nextIndex < _pages.Count)
+        {
+            SwitchToPage(_pages[nextIndex]);
+        }
     }
 
     private void UpdateStylusDeviceStatus()
@@ -385,12 +552,12 @@ public partial class MainWindow : Window
 
     private void Undo()
     {
-        if (_undoStack.Count == 0)
+        if (_currentPage is null || _currentPage.UndoStack.Count == 0)
         {
             return;
         }
 
-        var change = _undoStack.Pop();
+        var change = _currentPage.UndoStack.Pop();
         _isApplyingHistory = true;
         try
         {
@@ -409,19 +576,19 @@ public partial class MainWindow : Window
             _isApplyingHistory = false;
         }
 
-        _redoStack.Push(change);
+        _currentPage.RedoStack.Push(change);
         UpdateHistoryButtons();
         UpdateStatusBar();
     }
 
     private void Redo()
     {
-        if (_redoStack.Count == 0)
+        if (_currentPage is null || _currentPage.RedoStack.Count == 0)
         {
             return;
         }
 
-        var change = _redoStack.Pop();
+        var change = _currentPage.RedoStack.Pop();
         _isApplyingHistory = true;
         try
         {
@@ -440,7 +607,7 @@ public partial class MainWindow : Window
             _isApplyingHistory = false;
         }
 
-        _undoStack.Push(change);
+        _currentPage.UndoStack.Push(change);
         UpdateHistoryButtons();
         UpdateStatusBar();
     }
@@ -455,15 +622,21 @@ public partial class MainWindow : Window
         DrawingCanvas.Strokes.Clear();
     }
 
-    private void ExportButton_Click(object sender, RoutedEventArgs e) => ExportPng();
+    private void ExportPngButton_Click(object sender, RoutedEventArgs e) => ExportPng();
 
     private void ExportPng()
     {
+        if (_currentPage is null)
+        {
+            return;
+        }
+
+        var safeTitle = SanitizeFileName(_currentPage.Title);
         var dialog = new SaveFileDialog
         {
-            Title = "Xuất bản vẽ PNG",
+            Title = "Xuất trang hiện tại ra PNG",
             Filter = "PNG Image (*.png)|*.png",
-            FileName = $"DcInk-{DateTime.Now:yyyyMMdd-HHmmss}.png"
+            FileName = $"DcInk-{safeTitle}-{DateTime.Now:yyyyMMdd-HHmmss}.png"
         };
 
         if (dialog.ShowDialog(this) != true)
@@ -471,21 +644,57 @@ public partial class MainWindow : Window
             return;
         }
 
-        var dpi = VisualTreeHelper.GetDpi(DrawingCanvas);
-        var renderTarget = new RenderTargetBitmap(
-            (int)Math.Ceiling(PageWidth * dpi.DpiScaleX),
-            (int)Math.Ceiling(PageHeight * dpi.DpiScaleY),
-            dpi.PixelsPerInchX,
-            dpi.PixelsPerInchY,
-            PixelFormats.Pbgra32);
-
-        renderTarget.Render(DrawingCanvas);
-
+        var bitmap = PdfExporter.RenderPageToBitmap(_currentPage.Strokes, PageWidth, PageHeight, 192.0);
         var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(renderTarget));
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
 
         using var stream = File.Create(dialog.FileName);
         encoder.Save(stream);
+        SaveStatusText.Text = "Đã xuất PNG";
+    }
+
+    private void ExportPdfButton_Click(object sender, RoutedEventArgs e) => ExportPdf();
+
+    private void ExportPdf()
+    {
+        if (_pages.Count == 0)
+        {
+            return;
+        }
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "Xuất sổ nhiều trang ra PDF",
+            Filter = "PDF Document (*.pdf)|*.pdf",
+            FileName = $"DcInk-Notebook-{DateTime.Now:yyyyMMdd-HHmmss}.pdf"
+        };
+
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            PdfExporter.ExportNotebook(_pages.ToList(), dialog.FileName, PageWidth, PageHeight);
+            SaveStatusText.Text = $"Đã xuất PDF ({_pages.Count} trang)";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                this,
+                $"Không thể xuất PDF: {ex.Message}",
+                "Lỗi xuất PDF",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+    }
+
+    private static string SanitizeFileName(string name)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var cleaned = new string(name.Select(ch => invalid.Contains(ch) ? '_' : ch).ToArray()).Trim();
+        return string.IsNullOrEmpty(cleaned) ? "Trang" : cleaned;
     }
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -504,6 +713,22 @@ public partial class MainWindow : Window
                     return;
                 case Key.S:
                     ExportPng();
+                    e.Handled = true;
+                    return;
+                case Key.P:
+                    ExportPdf();
+                    e.Handled = true;
+                    return;
+                case Key.N:
+                    CreateNewPage();
+                    e.Handled = true;
+                    return;
+                case Key.PageUp:
+                    NavigateRelativePage(-1);
+                    e.Handled = true;
+                    return;
+                case Key.PageDown:
+                    NavigateRelativePage(1);
                     e.Handled = true;
                     return;
             }
@@ -534,6 +759,10 @@ public partial class MainWindow : Window
                     PointEraserToolButton.IsChecked = true;
                     e.Handled = true;
                     return;
+                case Key.F2:
+                    RenameCurrentPage();
+                    e.Handled = true;
+                    return;
             }
         }
     }
@@ -542,12 +771,20 @@ public partial class MainWindow : Window
     {
         if (UndoButton is not null)
         {
-            UndoButton.IsEnabled = _undoStack.Count > 0;
+            UndoButton.IsEnabled = _currentPage is { UndoStack.Count: > 0 };
         }
 
         if (RedoButton is not null)
         {
-            RedoButton.IsEnabled = _redoStack.Count > 0;
+            RedoButton.IsEnabled = _currentPage is { RedoStack.Count: > 0 };
+        }
+    }
+
+    private void UpdatePageButtons()
+    {
+        if (DeletePageButton is not null)
+        {
+            DeletePageButton.IsEnabled = _pages.Count > 1;
         }
     }
 
@@ -564,7 +801,11 @@ public partial class MainWindow : Window
                 _ => "Bút"
             };
 
-            StatusToolText.Text = $"Trang {PageWidth} × {PageHeight} · {toolName}";
+            var pageInfo = _currentPage is not null
+                ? $"Trang {_pages.IndexOf(_currentPage) + 1}/{_pages.Count}: {_currentPage.Title}"
+                : "Trang 1/1";
+
+            StatusToolText.Text = $"{pageInfo} · {PageWidth} × {PageHeight} · {toolName}";
         }
 
         if (StrokeCountText is not null && DrawingCanvas is not null)

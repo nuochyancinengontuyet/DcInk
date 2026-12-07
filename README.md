@@ -3,12 +3,11 @@
 Ứng dụng Windows ghi chú bài học và vẽ bản vẽ offline, xây dựng bằng **C# + WPF (`InkCanvas`)**.
 
 ## Tính năng hiện tại
-- **Canvas một trang cố định (1200 × 840 px)** chạy hoàn toàn offline qua `DcInk.exe`.
+- **Sổ nhiều trang**: tạo trang mới, đổi tên trang, chuyển qua lại giữa các trang và xóa trang; mỗi trang giữ nét vẽ và lịch sử `Undo`/`Redo` riêng biệt trên canvas cố định **1200 × 840 px**.
 - **Hỗ trợ chuột và bút cảm ứng**: bật lực nhấn (`IgnorePressure = false`), làm mịn nét (`FitToCurve`), tự chuyển sang tẩy nét khi lật đầu tẩy của bút, và hiển thị trạng thái lực nhấn trực tiếp trên thanh trạng thái.
 - **Công cụ vẽ & tẩy**: **Bút**, **Đánh dấu**, **Tẩy nét**, **Tẩy điểm** (chỉnh được cỡ tẩy), chọn màu và cỡ nét.
-- **Hoàn tác / Làm lại** (`Undo`/`Redo`) cho mọi thao tác vẽ, tẩy nét, tẩy điểm và xóa hết.
-- **Tự lưu cục bộ (`.isf`)**: tự động lưu tại `%LocalAppData%\DcInk\autosave.isf` sau mỗi thay đổi và khi đóng ứng dụng, mở lại đúng nguyên nét vẽ và dữ liệu lực nhấn.
-- **Xuất PNG** toàn bộ trang 1200 × 840 px.
+- **Tự lưu cục bộ**: lưu cấu trúc sổ tại `%LocalAppData%\DcInk\notebook.json` và nét vẽ từng trang (`.isf`) trong `%LocalAppData%\DcInk\pages\`, tự động khôi phục đúng trang đang mở và toàn bộ nét vẽ khi mở lại `DcInk.exe`.
+- **Xuất PNG & PDF offline**: xuất trang hiện tại ra **PNG** hoặc xuất toàn bộ sổ ra **PDF nhiều trang** (render 192 DPI, không cần thư viện ngoài).
 
 ## Yêu cầu & chạy trên Windows
 - Windows 10/11
@@ -33,6 +32,10 @@ dotnet run
 | `M` | Đánh dấu |
 | `E` | Tẩy nét |
 | `D` | Tẩy điểm |
-| `Ctrl + Z` | Hoàn tác |
-| `Ctrl + Shift + Z` hoặc `Ctrl + Y` | Làm lại |
-| `Ctrl + S` | Xuất PNG |
+| `Ctrl + Z` | Hoàn tác (trên trang hiện tại) |
+| `Ctrl + Shift + Z` hoặc `Ctrl + Y` | Làm lại (trên trang hiện tại) |
+| `Ctrl + N` | Tạo trang mới |
+| `F2` | Đổi tên trang đang chọn |
+| `Ctrl + PageUp` / `Ctrl + PageDown` | Chuyển trang trước / sau |
+| `Ctrl + S` | Xuất trang hiện tại ra PNG |
+| `Ctrl + P` | Xuất toàn bộ sổ ra PDF |
