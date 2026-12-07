@@ -144,6 +144,25 @@
                                Foreground="#1F242D"
                                FontSize="12.5"
                                Margin="4,0,0,0" />
+
+                    <Border Width="1" Height="22" Background="#DCE2EA" Margin="10,0" />
+
+                    <!-- Paper Style -->
+                    <TextBlock Text="Giấy"
+                               VerticalAlignment="Center"
+                               Foreground="#475569"
+                               FontSize="12.5"
+                               Margin="0,0,6,0" />
+                    <ComboBox x:Name="PaperStyleComboBox"
+                              Width="92"
+                              SelectedIndex="0"
+                              VerticalAlignment="Center"
+                              FontSize="12.5"
+                              SelectionChanged="PaperStyleComboBox_SelectionChanged">
+                        <ComboBoxItem Content="Trơn" Tag="Plain" />
+                        <ComboBoxItem Content="Kẻ dòng" Tag="Ruled" />
+                        <ComboBoxItem Content="Ô ly" Tag="Grid" />
+                    </ComboBox>
                 </StackPanel>
 
                 <!-- Right Actions -->
@@ -368,21 +387,28 @@
                                                FontSize="13"
                                                Foreground="#1F242D"
                                                TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding StrokeCountLabel}"
-                                               FontSize="11.5"
-                                               Margin="0,2,0,0">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="#64748B" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding HasLoadError}" Value="True">
-                                                        <Setter Property="Foreground" Value="#DC2626" />
-                                                        <Setter Property="FontWeight" Value="SemiBold" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
+                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                        <TextBlock Text="{Binding StrokeCountLabel}"
+                                                   FontSize="11.5">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="#64748B" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasLoadError}" Value="True">
+                                                            <Setter Property="Foreground" Value="#DC2626" />
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Text=" · "
+                                                   FontSize="11.5"
+                                                   Foreground="#94A3B8" />
+                                        <TextBlock Text="{Binding PaperStyleLabel}"
+                                                   FontSize="11.5"
+                                                   Foreground="#64748B" />
+                                    </StackPanel>
                                 </StackPanel>
                             </DockPanel>
                         </DataTemplate>

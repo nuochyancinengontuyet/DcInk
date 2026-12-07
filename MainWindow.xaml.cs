@@ -49,6 +49,7 @@ public partial class MainWindow : Window
     private double _zoomFactor = 1.0;
     private bool _isFitToPage = true;
     private bool _isUpdatingZoomControl;
+    private bool _isUpdatingPaperControl;
     private bool _isApplyingHistory;
     private bool _isSwitchingPage;
     private bool _manifestDirty;
@@ -164,8 +165,59 @@ public partial class MainWindow : Window
             ScheduleAutoSave();
         }
 
+        ApplyCurrentPagePaper();
         UpdateHistoryButtons();
         UpdateStatusBar();
+    }
+
+    private void ApplyCurrentPagePaper()
+    {
+        if (_currentPage is null || DrawingCanvas is null)
+        {
+            return;
+        }
+
+        DrawingCanvas.Background = PaperRenderer.CreatePaperBrush(PageWidth, PageHeight, _currentPage.PaperStyle);
+
+        if (PaperStyleComboBox is not null)
+        {
+            var tagName = _currentPage.PaperStyle.ToString();
+            _isUpdatingPaperControl = true;
+            try
+            {
+                foreach (var item in PaperStyleComboBox.Items.OfType<ComboBoxItem>())
+                {
+                    if (string.Equals(item.Tag as string, tagName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        PaperStyleComboBox.SelectedItem = item;
+                        break;
+                    }
+                }
+            }
+            finally
+            {
+                _isUpdatingPaperControl = false;
+            }
+        }
+    }
+
+    private void PaperStyleComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isUpdatingPaperControl || _currentPage is null)
+        {
+            return;
+        }
+
+        if (PaperStyleComboBox.SelectedItem is ComboBoxItem { Tag: string tag } &&
+            Enum.TryParse<PaperStyle>(tag, ignoreCase: true, out var style) &&
+            _currentPage.PaperStyle != style)
+        {
+            _currentPage.PaperStyle = style;
+            DrawingCanvas.Background = PaperRenderer.CreatePaperBrush(PageWidth, PageHeight, style);
+            _manifestDirty = true;
+            ScheduleAutoSave();
+            UpdateStatusBar();
+        }
     }
 
     private void ScheduleAutoSave()
@@ -422,7 +474,8 @@ public partial class MainWindow : Window
             title = $"Trang {nextNumber}";
         }
 
-        var newPage = new NotebookPage(NotebookStorage.CreatePageId(), title);
+        var inheritedPaper = _currentPage?.PaperStyle ?? PaperStyle.Plain;
+        var newPage = new NotebookPage(NotebookStorage.CreatePageId(), title, paperStyle: inheritedPaper);
         _pages.Add(newPage);
         _dirtyPageIds.Add(newPage.Id);
         _manifestDirty = true;
@@ -858,7 +911,12 @@ public partial class MainWindow : Window
             return;
         }
 
-        var bitmap = PdfExporter.RenderPageToBitmap(_currentPage.Strokes, PageWidth, PageHeight, 192.0);
+        var bitmap = PdfExporter.RenderPageToBitmap(
+            _currentPage.Strokes,
+            _currentPage.PaperStyle,
+            PageWidth,
+            PageHeight,
+            192.0);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
 
@@ -1138,7 +1196,7 @@ public partial class MainWindow : Window
             };
 
             var pageInfo = _currentPage is not null
-                ? $"Trang {_pages.IndexOf(_currentPage) + 1}/{_pages.Count}: {_currentPage.Title}"
+                ? $"Trang {_pages.IndexOf(_currentPage) + 1}/{_pages.Count}: {_currentPage.Title} · {_currentPage.PaperStyleLabel}"
                 : "Trang 1/1";
 
             StatusToolText.Text = $"{pageInfo} · {PageWidth} × {PageHeight} · {toolName}";

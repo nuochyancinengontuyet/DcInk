@@ -11,10 +11,10 @@ namespace DcInk;
 public static class PdfExporter
 {
     private const double RenderDpi = 192.0; // 2x crisp rendering for 96-DPI WPF logical units
-    private static readonly Color PaperColor = (Color)ColorConverter.ConvertFromString("#FFFDF9");
 
     public static RenderTargetBitmap RenderPageToBitmap(
         StrokeCollection strokes,
+        PaperStyle paperStyle,
         int pageWidth,
         int pageHeight,
         double dpi = RenderDpi)
@@ -26,9 +26,7 @@ public static class PdfExporter
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
-            var backgroundBrush = new SolidColorBrush(PaperColor);
-            backgroundBrush.Freeze();
-            dc.DrawRectangle(backgroundBrush, null, new Rect(0, 0, pageWidth, pageHeight));
+            PaperRenderer.DrawPaper(dc, pageWidth, pageHeight, paperStyle);
             strokes.Draw(dc);
         }
 
@@ -56,7 +54,7 @@ public static class PdfExporter
         var encodedPages = new List<(byte[] JpegBytes, int PixelWidth, int PixelHeight)>(pages.Count);
         foreach (var page in pages)
         {
-            var bitmap = RenderPageToBitmap(page.Strokes, pageWidth, pageHeight, RenderDpi);
+            var bitmap = RenderPageToBitmap(page.Strokes, page.PaperStyle, pageWidth, pageHeight, RenderDpi);
             var encoder = new JpegBitmapEncoder { QualityLevel = 92 };
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
 

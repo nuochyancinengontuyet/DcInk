@@ -4,6 +4,13 @@ using System.Windows.Ink;
 
 namespace DcInk;
 
+public enum PaperStyle
+{
+    Plain,
+    Ruled,
+    Grid
+}
+
 public sealed record StrokeChange(StrokeCollection Added, StrokeCollection Removed);
 
 public sealed class NotebookPage : INotifyPropertyChanged
@@ -11,14 +18,21 @@ public sealed class NotebookPage : INotifyPropertyChanged
     private string _title;
     private int _strokeCount;
     private string? _loadError;
+    private PaperStyle _paperStyle;
 
-    public NotebookPage(string id, string title, StrokeCollection? strokes = null, string? loadError = null)
+    public NotebookPage(
+        string id,
+        string title,
+        StrokeCollection? strokes = null,
+        string? loadError = null,
+        PaperStyle paperStyle = PaperStyle.Plain)
     {
         Id = id;
         _title = title;
         Strokes = strokes ?? new StrokeCollection();
         _strokeCount = Strokes.Count;
         _loadError = loadError;
+        _paperStyle = paperStyle;
     }
 
     public string Id { get; }
@@ -35,6 +49,27 @@ public sealed class NotebookPage : INotifyPropertyChanged
             }
         }
     }
+
+    public PaperStyle PaperStyle
+    {
+        get => _paperStyle;
+        set
+        {
+            if (_paperStyle != value)
+            {
+                _paperStyle = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(PaperStyleLabel));
+            }
+        }
+    }
+
+    public string PaperStyleLabel => PaperStyle switch
+    {
+        PaperStyle.Ruled => "Kẻ dòng",
+        PaperStyle.Grid => "Ô ly",
+        _ => "Trơn"
+    };
 
     public StrokeCollection Strokes { get; }
 

@@ -21,6 +21,7 @@ public static class NotebookStorage
     {
         public string Id { get; set; } = string.Empty;
         public string Title { get; set; } = string.Empty;
+        public string? PaperStyle { get; set; }
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -57,6 +58,9 @@ public static class NotebookStorage
                         }
 
                         var title = string.IsNullOrWhiteSpace(entry.Title) ? "Trang mới" : entry.Title.Trim();
+                        var paperStyle = Enum.TryParse<PaperStyle>(entry.PaperStyle, ignoreCase: true, out var parsedStyle)
+                            ? parsedStyle
+                            : PaperStyle.Plain;
                         var pagePath = Path.Combine(pagesDir, $"{entry.Id}.isf");
                         var result = InkStorage.LoadWithStatus(pagePath);
                         if (result.HasError)
@@ -64,7 +68,7 @@ public static class NotebookStorage
                             loadErrors.Add($"Trang \"{title}\": {result.ErrorMessage}");
                         }
 
-                        pages.Add(new NotebookPage(entry.Id, title, result.Strokes, result.ErrorMessage));
+                        pages.Add(new NotebookPage(entry.Id, title, result.Strokes, result.ErrorMessage, paperStyle));
                     }
 
                     if (pages.Count > 0)
@@ -145,7 +149,8 @@ public static class NotebookStorage
             Pages = pages.Select(p => new PageManifestEntry
             {
                 Id = p.Id,
-                Title = p.Title
+                Title = p.Title,
+                PaperStyle = p.PaperStyle.ToString()
             }).ToList()
         };
 
