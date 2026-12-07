@@ -4,7 +4,8 @@
 
 ## Tính năng hiện tại
 - **Giao diện kính mờ & đồng bộ theme Windows**: dùng nền kính mờ Acrylic/Mica Windows 11, thanh công cụ nổi bo góc, cột Sổ trang trong suốt, chuyển trang nhanh `◀ 1/N ▶`, tự động đổi **Sáng / Tối** theo hệ thống Windows (hoặc chọn thủ công trong **`⋯` → `Giao diện`**).
-- **Sổ nhiều trang**: tạo trang mới, đổi tên/xóa trang trong menu `⋯` của từng trang, chuyển qua lại giữa các trang và **thu gọn cột Sổ trang (`F9`)** khi cần thêm không gian viết; mỗi trang giữ nét vẽ, **kiểu giấy riêng (`Trơn`, `Kẻ dòng`, `Ô ly`)** và lịch sử `Undo`/`Redo` độc lập trên canvas cố định **1200 × 840 px**.
+- **Sổ nhiều trang**: dải preview trang gọn nhẹ bên trái (chỉ hiện ảnh thu nhỏ, thu gọn bằng `F9`), tạo trang mới, đổi tên/xóa trang qua menu `⋯` trên từng trang; mỗi trang giữ **kiểu giấy riêng (`Trơn`, `Kẻ dòng`, `Ô ly`)**, nhiều layer và lịch sử `Undo`/`Redo` độc lập trên canvas cố định **1200 × 840 px**.
+- **Quản lý đa lớp (Layers) bên phải (`F10`)**: thanh tool **Layer** riêng hỗ trợ thêm/xóa/đổi tên layer, bật/tắt hiển thị (`👁`), khóa chỉnh sửa (`🔒`), chỉnh độ mờ trực tiếp (`5% – 100%`), sắp xếp thứ tự trên/dưới (`↑`/`↓`), nhân bản và gộp xuống dưới (`⤓`); lưu tự động theo từng trang và ghép đúng lớp khi xuất PNG/PDF.
 - **Thu phóng linh hoạt**: mở mặc định ở chế độ **Vừa trang** (không bị thừa thanh cuộn), hỗ trợ **100%**, thanh trượt zoom **25% – 250%** và `Ctrl + cuộn chuột`, vẫn giữ nguyên tọa độ nét vẽ gốc và khổ xuất ảnh 1200 × 840 px.
 - **Hỗ trợ chuột và bút cảm ứng**: bật lực nhấn (`IgnorePressure = false`), làm mịn nét (`FitToCurve`), tự chuyển sang tẩy nét khi lật đầu tẩy của bút, và hiển thị trạng thái lực nhấn trực tiếp trên thanh trạng thái.
 - **Công cụ vẽ, hình, tẩy & chọn vùng**: **Bút**, **Đánh dấu**, **Tẩy nét**, **Tẩy điểm** (chỉnh được cỡ tẩy), **Chọn vùng (`L`)** (khoanh lasso, kéo di chuyển và **đổi kích thước góc** với hoàn tác một bước), **Hình (`S`)** (**Đường thẳng**, **Mũi tên**, **Chữ nhật**, giữ `Shift` để căn thẳng/vuông), chọn màu, cỡ nét và **Xóa toàn bộ nét**.
@@ -41,7 +42,8 @@ dotnet run
 | `Ctrl + Shift + Z` hoặc `Ctrl + Y` | Làm lại (trên trang hiện tại) |
 | `Ctrl + N` | Tạo trang mới |
 | `F2` | Đổi tên trang đang chọn |
-| `F9` | Ẩn / hiện cột Sổ trang |
+| `F9` | Ẩn / hiện dải preview trang bên trái |
+| `F10` | Ẩn / hiện thanh Layer bên phải |
 | `Ctrl + 0` | Vừa trang |
 | `Ctrl + 1` | Thu phóng 100% |
 | `Ctrl + (+ / -)` hoặc `Ctrl + cuộn chuột` | Phóng to / thu nhỏ |

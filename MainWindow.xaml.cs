@@ -48,6 +48,7 @@ public partial class MainWindow : Window
     private static Brush ActiveButtonBrush => GetThemeBrush("AccentSoftBrush", Brushes.LightSteelBlue);
 
     private NotebookPage? _currentPage;
+    private PageLayer? _attachedLayer;
     private ToolMode _currentTool = ToolMode.Pen;
     private Color _penColor = (Color)ColorConverter.ConvertFromString("#1F242D");
     private Color _highlighterColor = (Color)ColorConverter.ConvertFromString("#FACC15");
@@ -58,6 +59,8 @@ public partial class MainWindow : Window
     private bool _isFitToPage = true;
     private bool _isUpdatingZoomControl;
     private bool _isUpdatingPaperControl;
+    private bool _isUpdatingLayerOpacity;
+    private bool _isSwitchingLayer;
     private bool _isApplyingHistory;
     private bool _isSwitchingPage;
     private bool _manifestDirty;
@@ -230,7 +233,7 @@ public partial class MainWindow : Window
             if (_currentPage is not null)
             {
                 DrawingCanvas.Select(new StrokeCollection());
-                _currentPage.Strokes.StrokesChanged -= Strokes_StrokesChanged;
+                DetachActiveLayer();
                 if (_dirtyThumbnailPageIds.Contains(_currentPage.Id))
                 {
                     RefreshPageThumbnail(_currentPage);
@@ -238,8 +241,8 @@ public partial class MainWindow : Window
             }
 
             _currentPage = targetPage;
-            DrawingCanvas.Strokes = targetPage.Strokes;
-            _currentPage.Strokes.StrokesChanged += Strokes_StrokesChanged;
+            LayerListBox.ItemsSource = _currentPage.Layers;
+            AttachActiveLayer(_currentPage.ActiveLayer);
 
             if (!ReferenceEquals(PageListBox.SelectedItem, targetPage))
             {
@@ -266,12 +269,12 @@ public partial class MainWindow : Window
 
     private void ApplyCurrentPagePaper()
     {
-        if (_currentPage is null || DrawingCanvas is null)
+        if (_currentPage is null || PaperBackgroundLayer is null)
         {
             return;
         }
 
-        DrawingCanvas.Background = PaperRenderer.CreatePaperBrush(PageWidth, PageHeight, _currentPage.PaperStyle);
+        PaperBackgroundLayer.Background = PaperRenderer.CreatePaperBrush(PageWidth, PageHeight, _currentPage.PaperStyle);
 
         if (PaperStyleComboBox is not null)
         {
@@ -327,7 +330,7 @@ public partial class MainWindow : Window
         }
 
         _currentPage.PaperStyle = style;
-        DrawingCanvas.Background = PaperRenderer.CreatePaperBrush(PageWidth, PageHeight, style);
+        PaperBackgroundLayer.Background = PaperRenderer.CreatePaperBrush(PageWidth, PageHeight, style);
         RefreshPageThumbnail(_currentPage);
         _manifestDirty = true;
         ScheduleAutoSave();
@@ -336,8 +339,571 @@ public partial class MainWindow : Window
 
     private void RefreshPageThumbnail(NotebookPage page)
     {
-        page.Thumbnail = PdfExporter.RenderThumbnail(page.Strokes, page.PaperStyle, PageWidth, PageHeight);
+        foreach (var layer in page.Layers)
+        {
+            layer.Thumbnail = PdfExporter.RenderLayerThumbnail(layer.Strokes, PageWidth, PageHeight);
+        }
+
+        page.Thumbnail = PdfExporter.RenderThumbnail(page, PageWidth, PageHeight);
         _dirtyThumbnailPageIds.Remove(page.Id);
+    }
+
+    private void DetachActiveLayer()
+    {
+        if (_attachedLayer is not null)
+        {
+            _attachedLayer.Strokes.StrokesChanged -= Strokes_StrokesChanged;
+            _attachedLayer = null;
+        }
+    }
+
+    private void AttachActiveLayer(PageLayer layer)
+    {
+        _isSwitchingLayer = true;
+        try
+        {
+            DetachActiveLayer();
+            if (_currentPage is not null)
+            {
+                _currentPage.ActiveLayer = layer;
+            }
+
+            _attachedLayer = layer;
+            DrawingCanvas.Select(new StrokeCollection());
+            DrawingCanvas.Strokes = layer.Strokes;
+            layer.Strokes.StrokesChanged += Strokes_StrokesChanged;
+
+            if (LayerListBox is not null && !ReferenceEquals(LayerListBox.SelectedItem, layer))
+            {
+                LayerListBox.SelectedItem = layer;
+            }
+
+            SyncLayerOpacityControl(layer);
+            RebuildLayerVisuals();
+            UpdateLayerButtons();
+        }
+        finally
+        {
+            _isSwitchingLayer = false;
+        }
+    }
+
+    private void SyncLayerOpacityControl(PageLayer layer)
+    {
+        if (LayerOpacitySlider is null || LayerOpacityValueText is null)
+        {
+            return;
+        }
+
+        var pct = Math.Round(layer.Opacity * 100);
+        _isUpdatingLayerOpacity = true;
+        try
+        {
+            LayerOpacitySlider.Value = Math.Clamp(pct, LayerOpacitySlider.Minimum, LayerOpacitySlider.Maximum);
+        }
+        finally
+        {
+            _isUpdatingLayerOpacity = false;
+        }
+
+        LayerOpacityValueText.Text = $"{pct:0}%";
+    }
+
+    private void RebuildLayerVisuals()
+    {
+        if (_currentPage is null || BelowLayersHost is null || AboveLayersHost is null || DrawingCanvas is null)
+        {
+            return;
+        }
+
+        BelowLayersHost.Children.Clear();
+        AboveLayersHost.Children.Clear();
+
+        var layers = _currentPage.Layers;
+        var activeLayer = _currentPage.ActiveLayer;
+        var activeIndex = layers.IndexOf(activeLayer);
+        if (activeIndex < 0)
+        {
+            return;
+        }
+
+        // Render layers below the active layer (bottom-to-top: last index up to activeIndex + 1)
+        for (var i = layers.Count - 1; i > activeIndex; i--)
+        {
+            var layer = layers[i];
+            if (!layer.IsVisible)
+            {
+                continue;
+            }
+
+            BelowLayersHost.Children.Add(new InkPresenter
+            {
+                Width = PageWidth,
+                Height = PageHeight,
+                Strokes = layer.Strokes,
+                Opacity = layer.Opacity,
+                IsHitTestVisible = false
+            });
+        }
+
+        // Active layer sits in DrawingCanvas
+        DrawingCanvas.Opacity = activeLayer.IsVisible ? activeLayer.Opacity : 0.0;
+        DrawingCanvas.IsHitTestVisible = activeLayer.IsVisible && !activeLayer.IsLocked;
+
+        // Render layers above the active layer (bottom-to-top: activeIndex - 1 down to 0)
+        for (var i = activeIndex - 1; i >= 0; i--)
+        {
+            var layer = layers[i];
+            if (!layer.IsVisible)
+            {
+                continue;
+            }
+
+            AboveLayersHost.Children.Add(new InkPresenter
+            {
+                Width = PageWidth,
+                Height = PageHeight,
+                Strokes = layer.Strokes,
+                Opacity = layer.Opacity,
+                IsHitTestVisible = false
+            });
+        }
+    }
+
+    private void UpdateLayerButtons()
+    {
+        if (_currentPage is null || MoveLayerUpButton is null)
+        {
+            return;
+        }
+
+        var idx = _currentPage.Layers.IndexOf(_currentPage.ActiveLayer);
+        var count = _currentPage.Layers.Count;
+        MoveLayerUpButton.IsEnabled = idx > 0;
+        MoveLayerDownButton.IsEnabled = idx >= 0 && idx < count - 1;
+        MergeDownLayerButton.IsEnabled = idx >= 0 && idx < count - 1;
+        DeleteLayerButton.IsEnabled = count > 1;
+    }
+
+    private void LayerPanelToggleButton_Changed(object sender, RoutedEventArgs e)
+    {
+        if (LayerSidebarBorder is null || LayerPanelToggleButton is null)
+        {
+            return;
+        }
+
+        LayerSidebarBorder.Visibility = LayerPanelToggleButton.IsChecked == true
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void LayerListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isSwitchingLayer || _isSwitchingPage || LayerListBox.SelectedItem is not PageLayer selectedLayer)
+        {
+            return;
+        }
+
+        AttachActiveLayer(selectedLayer);
+        _manifestDirty = true;
+        ScheduleAutoSave();
+        UpdateStatusBar();
+    }
+
+    private void LayerListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject source && FindVisualParent<Button>(source) is not null)
+        {
+            return;
+        }
+
+        if (_currentPage is not null)
+        {
+            RenameLayer(_currentPage.ActiveLayer);
+        }
+    }
+
+    private void AddLayerButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentPage is null)
+        {
+            return;
+        }
+
+        var nextNum = _currentPage.Layers.Count + 1;
+        var name = $"Layer {nextNum}";
+        while (_currentPage.Layers.Any(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            nextNum++;
+            name = $"Layer {nextNum}";
+        }
+
+        var newLayer = new PageLayer(NotebookStorage.CreateId(), name);
+        newLayer.Thumbnail = PdfExporter.RenderLayerThumbnail(newLayer.Strokes, PageWidth, PageHeight);
+
+        var insertIndex = Math.Max(0, _currentPage.Layers.IndexOf(_currentPage.ActiveLayer));
+        _currentPage.Layers.Insert(insertIndex, newLayer);
+        AttachActiveLayer(newLayer);
+
+        _dirtyPageIds.Add(_currentPage.Id);
+        _dirtyThumbnailPageIds.Add(_currentPage.Id);
+        _manifestDirty = true;
+        ScheduleAutoSave();
+        UpdateStatusBar();
+    }
+
+    private void MoveLayerUpButton_Click(object sender, RoutedEventArgs e) => MoveActiveLayer(-1);
+
+    private void MoveLayerDownButton_Click(object sender, RoutedEventArgs e) => MoveActiveLayer(1);
+
+    private void MoveActiveLayer(int offset)
+    {
+        if (_currentPage is null)
+        {
+            return;
+        }
+
+        var active = _currentPage.ActiveLayer;
+        var idx = _currentPage.Layers.IndexOf(active);
+        var targetIdx = idx + offset;
+        if (idx < 0 || targetIdx < 0 || targetIdx >= _currentPage.Layers.Count)
+        {
+            return;
+        }
+
+        _isSwitchingLayer = true;
+        try
+        {
+            _currentPage.Layers.Move(idx, targetIdx);
+            LayerListBox.SelectedItem = active;
+        }
+        finally
+        {
+            _isSwitchingLayer = false;
+        }
+
+        RebuildLayerVisuals();
+        UpdateLayerButtons();
+        RefreshPageThumbnail(_currentPage);
+        _manifestDirty = true;
+        ScheduleAutoSave();
+    }
+
+    private void DuplicateLayerButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentPage is not null)
+        {
+            DuplicateLayer(_currentPage.ActiveLayer);
+        }
+    }
+
+    private void DuplicateLayer(PageLayer source)
+    {
+        if (_currentPage is null)
+        {
+            return;
+        }
+
+        var idx = _currentPage.Layers.IndexOf(source);
+        if (idx < 0)
+        {
+            return;
+        }
+
+        var copy = new PageLayer(
+            NotebookStorage.CreateId(),
+            $"{source.Name} (bản sao)",
+            source.Strokes.Clone(),
+            source.IsVisible,
+            isLocked: false,
+            opacity: source.Opacity);
+        copy.Thumbnail = PdfExporter.RenderLayerThumbnail(copy.Strokes, PageWidth, PageHeight);
+
+        _currentPage.Layers.Insert(idx, copy);
+        AttachActiveLayer(copy);
+        _currentPage.RefreshStrokeCount();
+        RefreshPageThumbnail(_currentPage);
+
+        _dirtyPageIds.Add(_currentPage.Id);
+        _manifestDirty = true;
+        ScheduleAutoSave();
+        UpdateStatusBar();
+    }
+
+    private void MergeDownLayerButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentPage is not null)
+        {
+            MergeLayerDown(_currentPage.ActiveLayer);
+        }
+    }
+
+    private void MergeLayerDown(PageLayer upperLayer)
+    {
+        if (_currentPage is null)
+        {
+            return;
+        }
+
+        var idx = _currentPage.Layers.IndexOf(upperLayer);
+        if (idx < 0 || idx >= _currentPage.Layers.Count - 1)
+        {
+            return;
+        }
+
+        var lowerLayer = _currentPage.Layers[idx + 1];
+        if (lowerLayer.IsLocked)
+        {
+            MessageBox.Show(
+                this,
+                $"Layer bên dưới (\"{lowerLayer.Name}\") đang bị khóa. Hãy mở khóa trước khi gộp.",
+                "Không thể gộp layer",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        var clonedStrokes = upperLayer.Strokes.Clone();
+        lowerLayer.Strokes.Add(clonedStrokes);
+        lowerLayer.RefreshStrokeCount();
+
+        var remainingLayers = _currentPage.Layers.Where(l => !ReferenceEquals(l, upperLayer)).ToList();
+        var wasActive = ReferenceEquals(_currentPage.ActiveLayer, upperLayer);
+
+        // Save lower layer strokes and updated manifest before removing upper layer file
+        _autoSaveTimer.Stop();
+        try
+        {
+            NotebookStorage.SaveLayerStrokes(_currentPage.Id, lowerLayer);
+            var tempPage = new NotebookPage(_currentPage.Id, _currentPage.Title, paperStyle: _currentPage.PaperStyle, layers: remainingLayers, activeLayerId: lowerLayer.Id);
+            var manifestPages = _pages.Select(p => ReferenceEquals(p, _currentPage) ? tempPage : p).ToList();
+            NotebookStorage.SaveManifest(manifestPages, _currentPage.Id);
+        }
+        catch (Exception ex)
+        {
+            lowerLayer.Strokes.Remove(clonedStrokes);
+            lowerLayer.RefreshStrokeCount();
+            MessageBox.Show(this, $"Không thể gộp layer: {ex.Message}", "Lỗi gộp layer", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        if (wasActive)
+        {
+            DetachActiveLayer();
+        }
+
+        _currentPage.Layers.Remove(upperLayer);
+        AttachActiveLayer(lowerLayer);
+        _currentPage.RefreshStrokeCount();
+        RefreshPageThumbnail(_currentPage);
+        NotebookStorage.DeleteLayerFile(_currentPage.Id, upperLayer.Id);
+        SetSaveStatus($"Đã gộp layer · {DateTime.Now:HH:mm:ss}", SaveOkBrush);
+        UpdateStatusBar();
+    }
+
+    private void DeleteLayerButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentPage is not null)
+        {
+            DeleteLayer(_currentPage.ActiveLayer);
+        }
+    }
+
+    private void DeleteLayer(PageLayer targetLayer)
+    {
+        if (_currentPage is null || _currentPage.Layers.Count <= 1)
+        {
+            return;
+        }
+
+        var confirm = MessageBox.Show(
+            this,
+            $"Xóa \"{targetLayer.Name}\" cùng {targetLayer.StrokeCount} nét vẽ?",
+            "Xóa layer",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (confirm != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        var idx = _currentPage.Layers.IndexOf(targetLayer);
+        if (idx < 0)
+        {
+            return;
+        }
+
+        var remainingLayers = _currentPage.Layers.Where(l => !ReferenceEquals(l, targetLayer)).ToList();
+        var nextActive = ReferenceEquals(_currentPage.ActiveLayer, targetLayer)
+            ? remainingLayers[Math.Min(idx, remainingLayers.Count - 1)]
+            : _currentPage.ActiveLayer;
+
+        _autoSaveTimer.Stop();
+        try
+        {
+            var tempPage = new NotebookPage(_currentPage.Id, _currentPage.Title, paperStyle: _currentPage.PaperStyle, layers: remainingLayers, activeLayerId: nextActive.Id);
+            var manifestPages = _pages.Select(p => ReferenceEquals(p, _currentPage) ? tempPage : p).ToList();
+            NotebookStorage.SaveManifest(manifestPages, _currentPage.Id);
+        }
+        catch (Exception ex)
+        {
+            SetSaveStatus("Lỗi lưu danh sách layer", SaveErrorBrush);
+            MessageBox.Show(this, $"Không thể xóa layer: {ex.Message}", "Lỗi xóa layer", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        if (ReferenceEquals(_attachedLayer, targetLayer))
+        {
+            DetachActiveLayer();
+        }
+
+        _currentPage.Layers.Remove(targetLayer);
+        AttachActiveLayer(nextActive);
+        _currentPage.RefreshStrokeCount();
+        RefreshPageThumbnail(_currentPage);
+        NotebookStorage.DeleteLayerFile(_currentPage.Id, targetLayer.Id);
+        SetSaveStatus($"Đã xóa layer · {DateTime.Now:HH:mm:ss}", SaveOkBrush);
+        UpdateStatusBar();
+    }
+
+    private void RenameLayer(PageLayer targetLayer)
+    {
+        var dialog = new RenamePageDialog(targetLayer.Name)
+        {
+            Owner = this,
+            Title = "Đổi tên layer"
+        };
+
+        if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.PageTitle))
+        {
+            targetLayer.Name = dialog.PageTitle;
+            _manifestDirty = true;
+            ScheduleAutoSave();
+            UpdateStatusBar();
+        }
+    }
+
+    private void LayerVisibilityButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: PageLayer layer } || _currentPage is null)
+        {
+            return;
+        }
+
+        layer.IsVisible = !layer.IsVisible;
+        RebuildLayerVisuals();
+        RefreshPageThumbnail(_currentPage);
+        _manifestDirty = true;
+        ScheduleAutoSave();
+        e.Handled = true;
+    }
+
+    private void LayerLockButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: PageLayer layer } || _currentPage is null)
+        {
+            return;
+        }
+
+        layer.IsLocked = !layer.IsLocked;
+        RebuildLayerVisuals();
+        _manifestDirty = true;
+        ScheduleAutoSave();
+        UpdateStatusBar();
+        e.Handled = true;
+    }
+
+    private void LayerOpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isUpdatingLayerOpacity || _currentPage is null || LayerOpacityValueText is null)
+        {
+            return;
+        }
+
+        var pct = Math.Round(e.NewValue);
+        LayerOpacityValueText.Text = $"{pct:0}%";
+        _currentPage.ActiveLayer.Opacity = pct / 100.0;
+        if (_currentPage.ActiveLayer.IsVisible)
+        {
+            DrawingCanvas.Opacity = _currentPage.ActiveLayer.Opacity;
+        }
+
+        _dirtyThumbnailPageIds.Add(_currentPage.Id);
+        _manifestDirty = true;
+        ScheduleAutoSave();
+    }
+
+    private void LayerItem_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (sender is not FrameworkElement { ContextMenu: { } menu, DataContext: PageLayer layer } || _currentPage is null)
+        {
+            return;
+        }
+
+        menu.DataContext = layer;
+        var idx = _currentPage.Layers.IndexOf(layer);
+        foreach (var item in menu.Items.OfType<MenuItem>())
+        {
+            if (string.Equals(item.Header as string, "Xóa layer", StringComparison.Ordinal))
+            {
+                item.IsEnabled = _currentPage.Layers.Count > 1;
+            }
+            else if (string.Equals(item.Header as string, "Gộp xuống dưới", StringComparison.Ordinal))
+            {
+                item.IsEnabled = idx >= 0 && idx < _currentPage.Layers.Count - 1;
+            }
+        }
+    }
+
+    private static PageLayer? GetMenuTargetLayer(object sender)
+    {
+        if (sender is MenuItem menuItem)
+        {
+            if (menuItem.DataContext is PageLayer layer)
+            {
+                return layer;
+            }
+
+            if (menuItem.Parent is ContextMenu { DataContext: PageLayer parentLayer })
+            {
+                return parentLayer;
+            }
+        }
+
+        return null;
+    }
+
+    private void LayerMenuRename_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetMenuTargetLayer(sender) is { } layer)
+        {
+            RenameLayer(layer);
+        }
+    }
+
+    private void LayerMenuDuplicate_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetMenuTargetLayer(sender) is { } layer)
+        {
+            DuplicateLayer(layer);
+        }
+    }
+
+    private void LayerMenuMergeDown_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetMenuTargetLayer(sender) is { } layer)
+        {
+            MergeLayerDown(layer);
+        }
+    }
+
+    private void LayerMenuDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetMenuTargetLayer(sender) is { } layer)
+        {
+            DeleteLayer(layer);
+        }
     }
 
     private void RefreshDirtyThumbnails()
@@ -499,17 +1065,17 @@ public partial class MainWindow : Window
 
         if (e.Added.Count > 0 || e.Removed.Count > 0)
         {
-            if (!_isApplyingHistory && !_isSwitchingPage)
+            if (!_isApplyingHistory && !_isSwitchingPage && !_isSwitchingLayer)
             {
                 _currentPage.UndoStack.Push(
-                    new StrokeChange(new StrokeCollection(e.Added), new StrokeCollection(e.Removed)));
+                    new StrokeChange(_currentPage.ActiveLayer, new StrokeCollection(e.Added), new StrokeCollection(e.Removed)));
                 _currentPage.RedoStack.Clear();
                 UpdateHistoryButtons();
             }
 
             _currentPage.RefreshStrokeCount();
 
-            if (!_isSwitchingPage)
+            if (!_isSwitchingPage && !_isSwitchingLayer)
             {
                 _dirtyPageIds.Add(_currentPage.Id);
                 _dirtyThumbnailPageIds.Add(_currentPage.Id);
@@ -716,7 +1282,7 @@ public partial class MainWindow : Window
 
         if (isDeletingCurrent)
         {
-            targetPage.Strokes.StrokesChanged -= Strokes_StrokesChanged;
+            DetachActiveLayer();
         }
 
         _pages.Remove(targetPage);
@@ -734,7 +1300,7 @@ public partial class MainWindow : Window
             UpdateStatusBar();
         }
 
-        NotebookStorage.DeletePageFile(targetPage.Id);
+        NotebookStorage.DeletePageFiles(targetPage);
         SetSaveStatus($"Đã xóa trang · {DateTime.Now:HH:mm:ss}", SaveOkBrush);
     }
 
@@ -1077,7 +1643,8 @@ public partial class MainWindow : Window
 
     private void DrawingCanvas_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (_currentTool != ToolMode.Shape)
+        if (_currentTool != ToolMode.Shape || _currentPage is null ||
+            _currentPage.ActiveLayer.IsLocked || !_currentPage.ActiveLayer.IsVisible)
         {
             return;
         }
@@ -1176,7 +1743,7 @@ public partial class MainWindow : Window
         var inverse = Matrix.Identity;
         inverse.Translate(-dx, -dy);
 
-        _pendingTransformChange = new StrokeTransformChange(selected, forward, inverse);
+        _pendingTransformChange = new StrokeTransformChange(_currentPage!.ActiveLayer, selected, forward, inverse);
     }
 
     private void DrawingCanvas_SelectionMoved(object sender, EventArgs e)
@@ -1217,7 +1784,7 @@ public partial class MainWindow : Window
         }
 
         inverse.Invert();
-        _pendingTransformChange = new StrokeTransformChange(selected, forward, inverse);
+        _pendingTransformChange = new StrokeTransformChange(_currentPage!.ActiveLayer, selected, forward, inverse);
     }
 
     private void DrawingCanvas_SelectionResized(object sender, EventArgs e)
@@ -1317,7 +1884,7 @@ public partial class MainWindow : Window
         _isApplyingHistory = true;
         try
         {
-            action.Undo(DrawingCanvas.Strokes);
+            action.Undo();
         }
         finally
         {
@@ -1325,14 +1892,10 @@ public partial class MainWindow : Window
         }
 
         _currentPage.RedoStack.Push(action);
-
-        if (action is StrokeTransformChange)
-        {
-            _dirtyPageIds.Add(_currentPage.Id);
-            _dirtyThumbnailPageIds.Add(_currentPage.Id);
-            ScheduleAutoSave();
-        }
-
+        _currentPage.RefreshStrokeCount();
+        _dirtyPageIds.Add(_currentPage.Id);
+        _dirtyThumbnailPageIds.Add(_currentPage.Id);
+        ScheduleAutoSave();
         UpdateHistoryButtons();
         UpdateStatusBar();
     }
@@ -1350,7 +1913,7 @@ public partial class MainWindow : Window
         _isApplyingHistory = true;
         try
         {
-            action.Redo(DrawingCanvas.Strokes);
+            action.Redo();
         }
         finally
         {
@@ -1358,21 +1921,17 @@ public partial class MainWindow : Window
         }
 
         _currentPage.UndoStack.Push(action);
-
-        if (action is StrokeTransformChange)
-        {
-            _dirtyPageIds.Add(_currentPage.Id);
-            _dirtyThumbnailPageIds.Add(_currentPage.Id);
-            ScheduleAutoSave();
-        }
-
+        _currentPage.RefreshStrokeCount();
+        _dirtyPageIds.Add(_currentPage.Id);
+        _dirtyThumbnailPageIds.Add(_currentPage.Id);
+        ScheduleAutoSave();
         UpdateHistoryButtons();
         UpdateStatusBar();
     }
 
     private void ClearButton_Click(object sender, RoutedEventArgs e)
     {
-        if (DrawingCanvas.Strokes.Count == 0)
+        if (_currentPage is null || _currentPage.ActiveLayer.IsLocked || DrawingCanvas.Strokes.Count == 0)
         {
             return;
         }
@@ -1442,10 +2001,10 @@ public partial class MainWindow : Window
         }
 
         var width = TopToolbarBorder.ActualWidth;
-        var hideClear = width < 1280;
-        var hidePaper = width < 1180;
-        var hideUndoRedo = width < 1030;
-        var compactLeft = width < 920;
+        var hideClear = width < 1320;
+        var hidePaper = width < 1210;
+        var hideUndoRedo = width < 1070;
+        var compactLeft = width < 960;
 
         ClearButton.Visibility = hideClear ? Visibility.Collapsed : Visibility.Visible;
         PaperStylePanel.Visibility = hidePaper ? Visibility.Collapsed : Visibility.Visible;
@@ -1513,8 +2072,7 @@ public partial class MainWindow : Window
         }
 
         var bitmap = PdfExporter.RenderPageToBitmap(
-            _currentPage.Strokes,
-            _currentPage.PaperStyle,
+            _currentPage,
             PageWidth,
             PageHeight,
             192.0);
@@ -1787,6 +2345,10 @@ public partial class MainWindow : Window
                     SidebarToggleButton.IsChecked = SidebarToggleButton.IsChecked != true;
                     e.Handled = true;
                     return;
+                case Key.F10:
+                    LayerPanelToggleButton.IsChecked = LayerPanelToggleButton.IsChecked != true;
+                    e.Handled = true;
+                    return;
             }
         }
     }
@@ -1835,16 +2397,22 @@ public partial class MainWindow : Window
                 _ => "Bút"
             };
 
+            var layerInfo = _currentPage is not null
+                ? _currentPage.ActiveLayer.IsLocked
+                    ? $"{_currentPage.ActiveLayer.Name} (khóa)"
+                    : _currentPage.ActiveLayer.Name
+                : "Layer 1";
+
             var pageInfo = _currentPage is not null
-                ? $"{_currentPage.Title} · {_currentPage.PaperStyleLabel}"
+                ? $"{_currentPage.Title} · {layerInfo} · {_currentPage.PaperStyleLabel}"
                 : "Trang 1";
 
             StatusToolText.Text = $"{pageInfo} · {toolName}";
         }
 
-        if (StrokeCountText is not null && DrawingCanvas is not null)
+        if (StrokeCountText is not null && _currentPage is not null)
         {
-            StrokeCountText.Text = $"{DrawingCanvas.Strokes.Count} nét";
+            StrokeCountText.Text = $"{_currentPage.StrokeCount} nét";
         }
     }
 }

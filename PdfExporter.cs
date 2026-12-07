@@ -13,8 +13,7 @@ public static class PdfExporter
     private const double RenderDpi = 192.0; // 2x crisp rendering for 96-DPI WPF logical units
 
     public static RenderTargetBitmap RenderPageToBitmap(
-        StrokeCollection strokes,
-        PaperStyle paperStyle,
+        NotebookPage page,
         int pageWidth,
         int pageHeight,
         double dpi = RenderDpi)
@@ -26,11 +25,97 @@ public static class PdfExporter
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
-            PaperRenderer.DrawPaper(dc, pageWidth, pageHeight, paperStyle);
-            strokes.Draw(dc);
+            PaperRenderer.DrawPaper(dc, pageWidth, pageHeight, page.PaperStyle);
+            // Render visible layers from bottom (last index) to top (index 0)
+            for (var i = page.Layers.Count - 1; i >= 0; i--)
+            {
+                var layer = page.Layers[i];
+                if (!layer.IsVisible || layer.Strokes.Count == 0)
+                {
+                    continue;
+                }
+
+                dc.PushOpacity(layer.Opacity);
+                layer.Strokes.Draw(dc);
+                dc.Pop();
+            }
         }
 
         var bitmap = new RenderTargetBitmap(pixelWidth, pixelHeight, dpi, dpi, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    public static RenderTargetBitmap RenderPageToBitmap(
+        StrokeCollection strokes,
+        PaperStyle paperStyle,
+        int pageWidth,
+        int pageHeight,
+        double dpi = RenderDpi)
+    {
+        var tempPage = new NotebookPage("tmp", "tmp", strokes, paperStyle: paperStyle);
+        return RenderPageToBitmap(tempPage, pageWidth, pageHeight, dpi);
+    }
+
+    public static ImageSource RenderThumbnail(
+        NotebookPage page,
+        int pageWidth,
+        int pageHeight,
+        int thumbWidth = 232,
+        int thumbHeight = 162)
+    {
+        var scaleX = (double)thumbWidth / pageWidth;
+        var scaleY = (double)thumbHeight / pageHeight;
+
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.PushTransform(new ScaleTransform(scaleX, scaleY));
+            PaperRenderer.DrawPaper(dc, pageWidth, pageHeight, page.PaperStyle);
+            for (var i = page.Layers.Count - 1; i >= 0; i--)
+            {
+                var layer = page.Layers[i];
+                if (!layer.IsVisible || layer.Strokes.Count == 0)
+                {
+                    continue;
+                }
+
+                dc.PushOpacity(layer.Opacity);
+                layer.Strokes.Draw(dc);
+                dc.Pop();
+            }
+            dc.Pop();
+        }
+
+        var bitmap = new RenderTargetBitmap(thumbWidth, thumbHeight, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    public static ImageSource RenderLayerThumbnail(
+        StrokeCollection strokes,
+        int pageWidth,
+        int pageHeight,
+        int thumbWidth = 84,
+        int thumbHeight = 58)
+    {
+        var scaleX = (double)thumbWidth / pageWidth;
+        var scaleY = (double)thumbHeight / pageHeight;
+
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.PushTransform(new ScaleTransform(scaleX, scaleY));
+            var bg = new SolidColorBrush(Color.FromArgb(220, 255, 253, 249));
+            bg.Freeze();
+            dc.DrawRectangle(bg, null, new Rect(0, 0, pageWidth, pageHeight));
+            strokes.Draw(dc);
+            dc.Pop();
+        }
+
+        var bitmap = new RenderTargetBitmap(thumbWidth, thumbHeight, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);
         bitmap.Freeze();
         return bitmap;
@@ -41,25 +126,11 @@ public static class PdfExporter
         PaperStyle paperStyle,
         int pageWidth,
         int pageHeight,
-        int thumbWidth = 112,
-        int thumbHeight = 78)
+        int thumbWidth = 232,
+        int thumbHeight = 162)
     {
-        var scaleX = (double)thumbWidth / pageWidth;
-        var scaleY = (double)thumbHeight / pageHeight;
-
-        var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen())
-        {
-            dc.PushTransform(new ScaleTransform(scaleX, scaleY));
-            PaperRenderer.DrawPaper(dc, pageWidth, pageHeight, paperStyle);
-            strokes.Draw(dc);
-            dc.Pop();
-        }
-
-        var bitmap = new RenderTargetBitmap(thumbWidth, thumbHeight, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(visual);
-        bitmap.Freeze();
-        return bitmap;
+        var tempPage = new NotebookPage("tmp", "tmp", strokes, paperStyle: paperStyle);
+        return RenderThumbnail(tempPage, pageWidth, pageHeight, thumbWidth, thumbHeight);
     }
 
     public static void ExportNotebook(
@@ -80,7 +151,7 @@ public static class PdfExporter
         var encodedPages = new List<(byte[] JpegBytes, int PixelWidth, int PixelHeight)>(pages.Count);
         foreach (var page in pages)
         {
-            var bitmap = RenderPageToBitmap(page.Strokes, page.PaperStyle, pageWidth, pageHeight, RenderDpi);
+            var bitmap = RenderPageToBitmap(page, pageWidth, pageHeight, RenderDpi);
             var encoder = new JpegBitmapEncoder { QualityLevel = 92 };
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
 

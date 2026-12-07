@@ -22,6 +22,17 @@ public static class NotebookStorage
         public string Id { get; set; } = string.Empty;
         public string Title { get; set; } = string.Empty;
         public string? PaperStyle { get; set; }
+        public string? ActiveLayerId { get; set; }
+        public List<LayerManifestEntry>? Layers { get; set; }
+    }
+
+    private sealed class LayerManifestEntry
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public bool IsVisible { get; set; } = true;
+        public bool IsLocked { get; set; }
+        public double Opacity { get; set; } = 1.0;
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -61,14 +72,63 @@ public static class NotebookStorage
                         var paperStyle = Enum.TryParse<PaperStyle>(entry.PaperStyle, ignoreCase: true, out var parsedStyle)
                             ? parsedStyle
                             : PaperStyle.Plain;
-                        var pagePath = Path.Combine(pagesDir, $"{entry.Id}.isf");
-                        var result = InkStorage.LoadWithStatus(pagePath);
-                        if (result.HasError)
+
+                        if (entry.Layers is { Count: > 0 })
                         {
-                            loadErrors.Add($"Trang \"{title}\": {result.ErrorMessage}");
+                            var loadedLayers = new List<PageLayer>();
+                            foreach (var layerEntry in entry.Layers)
+                            {
+                                if (string.IsNullOrWhiteSpace(layerEntry.Id))
+                                {
+                                    continue;
+                                }
+
+                                var layerName = string.IsNullOrWhiteSpace(layerEntry.Name)
+                                    ? $"Layer {loadedLayers.Count + 1}"
+                                    : layerEntry.Name.Trim();
+                                var layerPath = GetLayerPath(root, entry.Id, layerEntry.Id);
+                                var result = InkStorage.LoadWithStatus(layerPath);
+                                if (result.HasError)
+                                {
+                                    loadErrors.Add($"Trang \"{title}\" / {layerName}: {result.ErrorMessage}");
+                                }
+
+                                loadedLayers.Add(new PageLayer(
+                                    layerEntry.Id,
+                                    layerName,
+                                    result.Strokes,
+                                    layerEntry.IsVisible,
+                                    layerEntry.IsLocked,
+                                    layerEntry.Opacity <= 0 ? 1.0 : layerEntry.Opacity,
+                                    result.ErrorMessage));
+                            }
+
+                            if (loadedLayers.Count > 0)
+                            {
+                                pages.Add(new NotebookPage(
+                                    entry.Id,
+                                    title,
+                                    paperStyle: paperStyle,
+                                    layers: loadedLayers,
+                                    activeLayerId: entry.ActiveLayerId));
+                                continue;
+                            }
                         }
 
-                        pages.Add(new NotebookPage(entry.Id, title, result.Strokes, result.ErrorMessage, paperStyle));
+                        // Legacy single-layer page file (<pageId>.isf)
+                        var legacyPagePath = Path.Combine(pagesDir, $"{entry.Id}.isf");
+                        var legacyResult = InkStorage.LoadWithStatus(legacyPagePath);
+                        if (legacyResult.HasError)
+                        {
+                            loadErrors.Add($"Trang \"{title}\": {legacyResult.ErrorMessage}");
+                        }
+
+                        pages.Add(new NotebookPage(
+                            entry.Id,
+                            title,
+                            legacyResult.Strokes,
+                            legacyResult.ErrorMessage,
+                            paperStyle));
                     }
 
                     if (pages.Count > 0)
@@ -137,11 +197,20 @@ public static class NotebookStorage
     public static void SavePageStrokes(NotebookPage page, string? dataDirectory = null)
     {
         var root = dataDirectory ?? DefaultDataDirectory;
+        foreach (var layer in page.Layers)
+        {
+            SaveLayerStrokes(page.Id, layer, root);
+        }
+    }
+
+    public static void SaveLayerStrokes(string pageId, PageLayer layer, string? dataDirectory = null)
+    {
+        var root = dataDirectory ?? DefaultDataDirectory;
         var pagesDir = Path.Combine(root, "pages");
         Directory.CreateDirectory(pagesDir);
 
-        var pagePath = Path.Combine(pagesDir, $"{page.Id}.isf");
-        InkStorage.Save(page.Strokes, pagePath);
+        var layerPath = GetLayerPath(root, pageId, layer.Id);
+        InkStorage.Save(layer.Strokes, layerPath);
     }
 
     public static void SaveManifest(IEnumerable<NotebookPage> pages, string activePageId, string? dataDirectory = null)
@@ -156,7 +225,16 @@ public static class NotebookStorage
             {
                 Id = p.Id,
                 Title = p.Title,
-                PaperStyle = p.PaperStyle.ToString()
+                PaperStyle = p.PaperStyle.ToString(),
+                ActiveLayerId = p.ActiveLayer.Id,
+                Layers = p.Layers.Select(l => new LayerManifestEntry
+                {
+                    Id = l.Id,
+                    Name = l.Name,
+                    IsVisible = l.IsVisible,
+                    IsLocked = l.IsLocked,
+                    Opacity = l.Opacity
+                }).ToList()
             }).ToList()
         };
 
@@ -166,22 +244,43 @@ public static class NotebookStorage
         File.Move(tempPath, manifestPath, overwrite: true);
     }
 
-    public static void DeletePageFile(string pageId, string? dataDirectory = null)
+    public static void DeletePageFiles(NotebookPage page, string? dataDirectory = null)
     {
         var root = dataDirectory ?? DefaultDataDirectory;
-        var pagePath = Path.Combine(root, "pages", $"{pageId}.isf");
-        if (File.Exists(pagePath))
+        DeleteFileQuietly(Path.Combine(root, "pages", $"{page.Id}.isf"));
+        foreach (var layer in page.Layers)
         {
-            try
-            {
-                File.Delete(pagePath);
-            }
-            catch
-            {
-                // Ignore best-effort cleanup failure after manifest has already been updated.
-            }
+            DeleteLayerFile(page.Id, layer.Id, root);
         }
     }
 
-    public static string CreatePageId() => Guid.NewGuid().ToString("N")[..10];
+    public static void DeleteLayerFile(string pageId, string layerId, string? dataDirectory = null)
+    {
+        var root = dataDirectory ?? DefaultDataDirectory;
+        DeleteFileQuietly(GetLayerPath(root, pageId, layerId));
+    }
+
+    private static string GetLayerPath(string root, string pageId, string layerId) =>
+        Path.Combine(root, "pages", $"{pageId}_{layerId}.isf");
+
+    private static void DeleteFileQuietly(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return;
+        }
+
+        try
+        {
+            File.Delete(path);
+        }
+        catch
+        {
+            // Ignore best-effort cleanup failure after manifest has already been updated.
+        }
+    }
+
+    public static string CreatePageId() => CreateId();
+
+    public static string CreateId() => Guid.NewGuid().ToString("N")[..10];
 }

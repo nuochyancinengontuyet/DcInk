@@ -307,6 +307,39 @@
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>
+                        <ToggleButton x:Name="LayerPanelToggleButton"
+                                      Content="⧉"
+                                      IsChecked="True"
+                                      ToolTip="Ẩn/hiện thanh Layer bên phải (F10)"
+                                      Padding="8,4"
+                                      Margin="2,0"
+                                      Cursor="Hand"
+                                      FontSize="13.5"
+                                      Foreground="{DynamicResource TextPrimaryBrush}"
+                                      Checked="LayerPanelToggleButton_Changed"
+                                      Unchecked="LayerPanelToggleButton_Changed">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border x:Name="RootBorder"
+                                            Background="Transparent"
+                                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="10"
+                                            Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource HoverBrush}" />
+                                        </Trigger>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                            <Setter TargetName="RootBorder" Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
                         <Button x:Name="ToolbarOverflowButton"
                                 Content="⋯"
                                 ToolTip="Thêm thao tác, Giao diện &amp; Giới thiệu"
@@ -467,10 +500,10 @@
                 </Grid>
             </Border>
 
-            <!-- Floating Liquid-Glass Left Notebook Sidebar -->
+            <!-- Compact Visual Page Preview Sidebar (Left) -->
             <Border x:Name="PageSidebarBorder"
                     DockPanel.Dock="Left"
-                    Width="252"
+                    Width="148"
                     Margin="10,0,0,4"
                     CornerRadius="16"
                     Background="{DynamicResource SurfaceSidebarBrush}"
@@ -478,31 +511,22 @@
                     BorderThickness="1"
                     ClipToBounds="True">
                 <DockPanel>
-                    <!-- Sidebar Header -->
+                    <!-- Compact Header -->
                     <Border DockPanel.Dock="Top"
-                            Padding="12,10"
+                            Padding="8"
                             BorderBrush="{DynamicResource DividerBrush}"
                             BorderThickness="0,0,0,1"
                             Background="{DynamicResource SurfaceGlassBrush}">
-                        <DockPanel LastChildFill="False">
-                            <TextBlock Text="Sổ trang"
-                                       FontFamily="{StaticResource DisplayFontFamily}"
-                                       FontWeight="SemiBold"
-                                       FontSize="13.5"
-                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                       VerticalAlignment="Center"
-                                       DockPanel.Dock="Left" />
-                            <Button x:Name="AddPageButton"
-                                    Content="+ Trang"
-                                    ToolTip="Tạo trang mới (Ctrl+N)"
-                                    Padding="10,4"
-                                    Style="{StaticResource AccentButtonStyle}"
-                                    DockPanel.Dock="Right"
-                                    Click="AddPageButton_Click" />
-                        </DockPanel>
+                        <Button x:Name="AddPageButton"
+                                Content="+ Trang"
+                                ToolTip="Tạo trang mới (Ctrl+N)"
+                                HorizontalAlignment="Stretch"
+                                Padding="8,5"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Click="AddPageButton_Click" />
                     </Border>
 
-                    <!-- Page List -->
+                    <!-- Visual Page Preview List (thumbnail only) -->
                     <ListBox x:Name="PageListBox"
                              BorderThickness="0"
                              Background="Transparent"
@@ -513,7 +537,228 @@
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem">
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                <Setter Property="Margin" Value="0,0,0,7" />
+                                <Setter Property="Margin" Value="0,0,0,8" />
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Cursor" Value="Hand" />
+                                <Setter Property="ToolTip" Value="{Binding Title}" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="ItemBorder"
+                                                    Background="{DynamicResource SurfaceCardBrush}"
+                                                    BorderBrush="{DynamicResource BorderCardBrush}"
+                                                    BorderThickness="1.5"
+                                                    CornerRadius="10"
+                                                    Padding="4">
+                                                <ContentPresenter />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource SurfaceCardSelectedBrush}" />
+                                                    <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                    <Setter TargetName="ItemBorder" Property="BorderThickness" Value="2" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Background="Transparent" ContextMenuOpening="PageItem_ContextMenuOpening">
+                                    <Grid.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Đổi tên"
+                                                      InputGestureText="F2"
+                                                      Click="PageMenuRename_Click" />
+                                            <MenuItem Header="Xóa trang"
+                                                      Click="PageMenuDelete_Click" />
+                                        </ContextMenu>
+                                    </Grid.ContextMenu>
+
+                                    <Border Height="82"
+                                            CornerRadius="7"
+                                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                            BorderThickness="1"
+                                            Background="#FFFDF9"
+                                            ClipToBounds="True">
+                                        <Image Source="{Binding Thumbnail}"
+                                               Stretch="Uniform"
+                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Border>
+
+                                    <Ellipse Width="8"
+                                             Height="8"
+                                             Fill="{DynamicResource SaveErrorBrush}"
+                                             HorizontalAlignment="Left"
+                                             VerticalAlignment="Top"
+                                             Margin="5"
+                                             ToolTip="Lỗi đọc file nét vẽ">
+                                        <Ellipse.Style>
+                                            <Style TargetType="Ellipse">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasLoadError}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Ellipse.Style>
+                                    </Ellipse>
+
+                                    <Button Content="⋯"
+                                            ToolTip="Tùy chọn trang"
+                                            Width="22"
+                                            Height="22"
+                                            Padding="0"
+                                            Margin="3"
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Top"
+                                            FontSize="13"
+                                            FontWeight="Bold"
+                                            Background="{DynamicResource SurfacePopupBrush}"
+                                            Style="{StaticResource ToolbarButtonStyle}"
+                                            Click="PageMenuButton_Click">
+                                        <Button.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="Đổi tên"
+                                                          InputGestureText="F2"
+                                                          Click="PageMenuRename_Click" />
+                                                <MenuItem Header="Xóa trang"
+                                                          Click="PageMenuDelete_Click" />
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- Dedicated Right-Side Liquid-Glass Layers Tool Panel -->
+            <Border x:Name="LayerSidebarBorder"
+                    DockPanel.Dock="Right"
+                    Width="232"
+                    Margin="0,0,10,4"
+                    CornerRadius="16"
+                    Background="{DynamicResource SurfaceSidebarBrush}"
+                    BorderBrush="{DynamicResource GlassRimBorderBrush}"
+                    BorderThickness="1"
+                    ClipToBounds="True">
+                <DockPanel>
+                    <!-- Layers Header -->
+                    <Border DockPanel.Dock="Top"
+                            Padding="12,9"
+                            BorderBrush="{DynamicResource DividerBrush}"
+                            BorderThickness="0,0,0,1"
+                            Background="{DynamicResource SurfaceGlassBrush}">
+                        <DockPanel LastChildFill="False">
+                            <TextBlock Text="Layer"
+                                       FontFamily="{StaticResource DisplayFontFamily}"
+                                       FontWeight="SemiBold"
+                                       FontSize="13.5"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       VerticalAlignment="Center"
+                                       DockPanel.Dock="Left" />
+                            <Button x:Name="AddLayerButton"
+                                    Content="+ Layer"
+                                    ToolTip="Thêm layer mới"
+                                    Padding="10,4"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    DockPanel.Dock="Right"
+                                    Click="AddLayerButton_Click" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Layer Tools & Opacity Strip -->
+                    <Border DockPanel.Dock="Top"
+                            Padding="8,8"
+                            BorderBrush="{DynamicResource DividerBrush}"
+                            BorderThickness="0,0,0,1"
+                            Background="Transparent">
+                        <StackPanel>
+                            <UniformGrid Columns="5" Margin="0,0,0,8">
+                                <Button x:Name="MoveLayerUpButton"
+                                        Content="↑"
+                                        ToolTip="Đưa layer lên trên"
+                                        Padding="4,4"
+                                        Style="{StaticResource ToolbarButtonStyle}"
+                                        Click="MoveLayerUpButton_Click" />
+                                <Button x:Name="MoveLayerDownButton"
+                                        Content="↓"
+                                        ToolTip="Đưa layer xuống dưới"
+                                        Padding="4,4"
+                                        Style="{StaticResource ToolbarButtonStyle}"
+                                        Click="MoveLayerDownButton_Click" />
+                                <Button x:Name="DuplicateLayerButton"
+                                        Content="⧉"
+                                        ToolTip="Nhân bản layer"
+                                        Padding="4,4"
+                                        Style="{StaticResource ToolbarButtonStyle}"
+                                        Click="DuplicateLayerButton_Click" />
+                                <Button x:Name="MergeDownLayerButton"
+                                        Content="⤓"
+                                        ToolTip="Gộp xuống layer bên dưới"
+                                        Padding="4,4"
+                                        Style="{StaticResource ToolbarButtonStyle}"
+                                        Click="MergeDownLayerButton_Click" />
+                                <Button x:Name="DeleteLayerButton"
+                                        Content="✕"
+                                        ToolTip="Xóa layer đang chọn"
+                                        Padding="4,4"
+                                        Style="{StaticResource ToolbarButtonStyle}"
+                                        Click="DeleteLayerButton_Click" />
+                            </UniformGrid>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="36" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="Độ mờ"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center"
+                                           Margin="2,0,8,0" />
+                                <Slider x:Name="LayerOpacitySlider"
+                                        Grid.Column="1"
+                                        Minimum="5"
+                                        Maximum="100"
+                                        Value="100"
+                                        TickFrequency="5"
+                                        IsSnapToTickEnabled="False"
+                                        VerticalAlignment="Center"
+                                        ValueChanged="LayerOpacitySlider_ValueChanged" />
+                                <TextBlock x:Name="LayerOpacityValueText"
+                                           Grid.Column="2"
+                                           Text="100%"
+                                           FontSize="11.5"
+                                           TextAlignment="Right"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Layer Stack List -->
+                    <ListBox x:Name="LayerListBox"
+                             BorderThickness="0"
+                             Background="Transparent"
+                             Padding="8"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             SelectionChanged="LayerListBox_SelectionChanged"
+                             MouseDoubleClick="LayerListBox_MouseDoubleClick">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="Margin" Value="0,0,0,6" />
                                 <Setter Property="Padding" Value="0" />
                                 <Setter Property="Cursor" Value="Hand" />
                                 <Setter Property="Template">
@@ -523,8 +768,8 @@
                                                     Background="{DynamicResource SurfaceCardBrush}"
                                                     BorderBrush="{DynamicResource BorderCardBrush}"
                                                     BorderThickness="1"
-                                                    CornerRadius="9"
-                                                    Padding="8,7">
+                                                    CornerRadius="10"
+                                                    Padding="6,6">
                                                 <ContentPresenter />
                                             </Border>
                                             <ControlTemplate.Triggers>
@@ -544,21 +789,32 @@
                         </ListBox.ItemContainerStyle>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <DockPanel LastChildFill="True" Background="Transparent" ContextMenuOpening="PageItem_ContextMenuOpening">
+                                <DockPanel LastChildFill="True" Background="Transparent" ContextMenuOpening="LayerItem_ContextMenuOpening">
                                     <DockPanel.ContextMenu>
                                         <ContextMenu>
-                                            <MenuItem Header="Đổi tên"
-                                                      InputGestureText="F2"
-                                                      Click="PageMenuRename_Click" />
-                                            <MenuItem Header="Xóa trang"
-                                                      Click="PageMenuDelete_Click" />
+                                            <MenuItem Header="Đổi tên layer" Click="LayerMenuRename_Click" />
+                                            <MenuItem Header="Nhân bản layer" Click="LayerMenuDuplicate_Click" />
+                                            <MenuItem Header="Gộp xuống dưới" Click="LayerMenuMergeDown_Click" />
+                                            <Separator />
+                                            <MenuItem Header="Xóa layer" Click="LayerMenuDelete_Click" />
                                         </ContextMenu>
                                     </DockPanel.ContextMenu>
 
+                                    <Button DockPanel.Dock="Left"
+                                            Content="{Binding VisibilityIcon}"
+                                            ToolTip="Hiện / ẩn layer"
+                                            Width="24"
+                                            Height="24"
+                                            Padding="0"
+                                            Margin="0,0,5,0"
+                                            FontSize="12"
+                                            Style="{StaticResource ToolbarButtonStyle}"
+                                            Click="LayerVisibilityButton_Click" />
+
                                     <Border DockPanel.Dock="Left"
-                                            Width="56"
-                                            Height="40"
-                                            Margin="0,0,9,0"
+                                            Width="38"
+                                            Height="27"
+                                            Margin="0,0,7,0"
                                             CornerRadius="5"
                                             BorderBrush="{DynamicResource BorderSubtleBrush}"
                                             BorderThickness="1"
@@ -571,56 +827,26 @@
                                     </Border>
 
                                     <Button DockPanel.Dock="Right"
-                                            Content="⋯"
-                                            ToolTip="Tùy chọn trang"
-                                            Width="26"
-                                            Height="26"
+                                            Content="{Binding LockIcon}"
+                                            ToolTip="Khóa / mở khóa chỉnh sửa layer"
+                                            Width="24"
+                                            Height="24"
                                             Padding="0"
-                                            Margin="6,0,0,0"
-                                            VerticalAlignment="Center"
-                                            FontSize="15"
-                                            FontWeight="Bold"
+                                            Margin="4,0,0,0"
+                                            FontSize="11.5"
                                             Style="{StaticResource ToolbarButtonStyle}"
-                                            Click="PageMenuButton_Click">
-                                        <Button.ContextMenu>
-                                            <ContextMenu>
-                                                <MenuItem Header="Đổi tên"
-                                                          InputGestureText="F2"
-                                                          Click="PageMenuRename_Click" />
-                                                <MenuItem Header="Xóa trang"
-                                                          Click="PageMenuDelete_Click" />
-                                            </ContextMenu>
-                                        </Button.ContextMenu>
-                                    </Button>
+                                            Click="LayerLockButton_Click" />
 
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding Title}"
+                                        <TextBlock Text="{Binding Name}"
                                                    FontWeight="SemiBold"
-                                                   FontSize="13"
+                                                   FontSize="12.5"
                                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                                    TextTrimming="CharacterEllipsis" />
-                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                            <TextBlock Text="{Binding StrokeCountLabel}"
-                                                       FontSize="11.5">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding HasLoadError}" Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource SaveErrorBrush}" />
-                                                                <Setter Property="FontWeight" Value="SemiBold" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                            <TextBlock Text=" · "
-                                                       FontSize="11.5"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            <TextBlock Text="{Binding PaperStyleLabel}"
-                                                       FontSize="11.5"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
-                                        </StackPanel>
+                                        <TextBlock Text="{Binding StatusLabel}"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   Margin="0,1,0,0" />
                                     </StackPanel>
                                 </DockPanel>
                             </DataTemplate>
@@ -659,10 +885,18 @@
                                           Color="#0F172A" />
                     </Border.Effect>
                     <Grid Width="1200" Height="840">
+                        <Border x:Name="PaperBackgroundLayer"
+                                Width="1200"
+                                Height="840"
+                                Background="#FFFDF9" />
+                        <Grid x:Name="BelowLayersHost"
+                              Width="1200"
+                              Height="840"
+                              IsHitTestVisible="False" />
                         <InkCanvas x:Name="DrawingCanvas"
                                    Width="1200"
                                    Height="840"
-                                   Background="#FFFDF9"
+                                   Background="Transparent"
                                    EditingMode="Ink"
                                    EditingModeInverted="EraseByStroke"
                                    MoveEnabled="True"
@@ -688,6 +922,10 @@
                                                        StylusTip="Ellipse" />
                             </InkCanvas.DefaultDrawingAttributes>
                         </InkCanvas>
+                        <Grid x:Name="AboveLayersHost"
+                              Width="1200"
+                              Height="840"
+                              IsHitTestVisible="False" />
                         <Canvas x:Name="ShapePreviewOverlay"
                                 Width="1200"
                                 Height="840"
