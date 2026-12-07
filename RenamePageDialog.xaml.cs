@@ -10,6 +10,7 @@ public partial class RenamePageDialog : Window
     {
         InitializeComponent();
         TitleTextBox.Text = currentTitle;
+        SourceInitialized += (_, _) => ThemeManager.ApplyWindowBackdrop(this, ThemeManager.IsDarkActive);
         Loaded += (_, _) =>
         {
             TitleTextBox.Focus();

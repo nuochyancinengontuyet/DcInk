@@ -6,31 +6,34 @@
         SizeToContent="Height"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
-        Background="#FFFFFF">
-    <StackPanel Margin="18">
-        <TextBlock Text="Tên trang mới:"
-                   Foreground="#334155"
-                   FontSize="13"
-                   Margin="0,0,0,8" />
-        <TextBox x:Name="TitleTextBox"
-                 FontSize="13.5"
-                 Padding="8,6"
-                 BorderBrush="#CBD5E1"
-                 BorderThickness="1"
-                 Margin="0,0,0,16" />
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button Content="Hủy"
-                    IsCancel="True"
-                    Padding="14,6"
-                    Margin="0,0,8,0"
-                    Style="{StaticResource ToolbarButtonStyle}" />
-            <Button Content="Lưu tên"
-                    IsDefault="True"
-                    Padding="14,6"
-                    Background="#1F242D"
-                    Foreground="#FFFFFF"
-                    Style="{StaticResource ToolbarButtonStyle}"
-                    Click="ConfirmButton_Click" />
+        Background="Transparent">
+    <Border Background="{DynamicResource SurfaceGlassBrush}" Padding="18">
+        <StackPanel>
+            <TextBlock Text="Tên trang mới:"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       FontSize="13"
+                       Margin="0,0,0,8" />
+            <TextBox x:Name="TitleTextBox"
+                     FontSize="13.5"
+                     Padding="8,6"
+                     Background="{DynamicResource SurfaceControlBrush}"
+                     Foreground="{DynamicResource TextPrimaryBrush}"
+                     CaretBrush="{DynamicResource TextPrimaryBrush}"
+                     BorderBrush="{DynamicResource BorderSubtleBrush}"
+                     BorderThickness="1"
+                     Margin="0,0,0,16" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Hủy"
+                        IsCancel="True"
+                        Padding="14,6"
+                        Margin="0,0,8,0"
+                        Style="{StaticResource ToolbarButtonStyle}" />
+                <Button Content="Lưu tên"
+                        IsDefault="True"
+                        Padding="14,6"
+                        Style="{StaticResource AccentButtonStyle}"
+                        Click="ConfirmButton_Click" />
+            </StackPanel>
         </StackPanel>
-    </StackPanel>
+    </Border>
 </Window>

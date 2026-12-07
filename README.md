@@ -3,6 +3,7 @@
 Ứng dụng Windows ghi chú bài học và vẽ bản vẽ offline, xây dựng bằng **C# + WPF (`InkCanvas`)**.
 
 ## Tính năng hiện tại
+- **Giao diện kính mờ & đồng bộ theme Windows**: dùng nền kính mờ Acrylic/Mica Windows 11, thanh công cụ nổi bo góc, cột Sổ trang trong suốt, chuyển trang nhanh `◀ 1/N ▶`, tự động đổi **Sáng / Tối** theo hệ thống Windows (hoặc chọn thủ công trong **`⋯` → `Giao diện`**).
 - **Sổ nhiều trang**: tạo trang mới, đổi tên/xóa trang trong menu `⋯` của từng trang, chuyển qua lại giữa các trang và **thu gọn cột Sổ trang (`F9`)** khi cần thêm không gian viết; mỗi trang giữ nét vẽ, **kiểu giấy riêng (`Trơn`, `Kẻ dòng`, `Ô ly`)** và lịch sử `Undo`/`Redo` độc lập trên canvas cố định **1200 × 840 px**.
 - **Thu phóng linh hoạt**: mở mặc định ở chế độ **Vừa trang** (không bị thừa thanh cuộn), hỗ trợ **100%**, thanh trượt zoom **25% – 250%** và `Ctrl + cuộn chuột`, vẫn giữ nguyên tọa độ nét vẽ gốc và khổ xuất ảnh 1200 × 840 px.
 - **Hỗ trợ chuột và bút cảm ứng**: bật lực nhấn (`IgnorePressure = false`), làm mịn nét (`FitToCurve`), tự chuyển sang tẩy nét khi lật đầu tẩy của bút, và hiển thị trạng thái lực nhấn trực tiếp trên thanh trạng thái.

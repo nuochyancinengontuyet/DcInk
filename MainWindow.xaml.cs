@@ -38,10 +38,13 @@ public partial class MainWindow : Window
     private readonly List<string> _pendingLoadErrors = [];
     private readonly DispatcherTimer _autoSaveTimer;
 
-    private static readonly SolidColorBrush SaveOkBrush = new((Color)ColorConverter.ConvertFromString("#16A34A"));
-    private static readonly SolidColorBrush SaveWarnBrush = new((Color)ColorConverter.ConvertFromString("#D97706"));
-    private static readonly SolidColorBrush SaveErrorBrush = new((Color)ColorConverter.ConvertFromString("#DC2626"));
-    private static readonly SolidColorBrush ActiveButtonBrush = new((Color)ColorConverter.ConvertFromString("#EEF4FF"));
+    private static Brush GetThemeBrush(string key, Brush fallback) =>
+        Application.Current?.TryFindResource(key) as Brush ?? fallback;
+
+    private static Brush SaveOkBrush => GetThemeBrush("SaveOkBrush", Brushes.ForestGreen);
+    private static Brush SaveWarnBrush => GetThemeBrush("SaveWarnBrush", Brushes.DarkOrange);
+    private static Brush SaveErrorBrush => GetThemeBrush("SaveErrorBrush", Brushes.Crimson);
+    private static Brush ActiveButtonBrush => GetThemeBrush("AccentSoftBrush", Brushes.LightSteelBlue);
 
     private NotebookPage? _currentPage;
     private ToolMode _currentTool = ToolMode.Pen;
@@ -79,8 +82,51 @@ public partial class MainWindow : Window
         UpdateStylusDeviceStatus();
         UpdateStatusBar();
 
+        SourceInitialized += MainWindow_SourceInitialized;
         Loaded += MainWindow_Loaded;
+        SystemEvents.UserPreferenceChanged += SystemEvents_UserPreferenceChanged;
     }
+
+    private void MainWindow_SourceInitialized(object? sender, EventArgs e)
+    {
+        ThemeManager.ApplyTheme(ThemeManager.CurrentPreference, this);
+    }
+
+    private void SystemEvents_UserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category != UserPreferenceCategory.General ||
+            ThemeManager.CurrentPreference != AppThemePreference.System)
+        {
+            return;
+        }
+
+        Dispatcher.Invoke(() =>
+        {
+            ThemeManager.ApplyTheme(AppThemePreference.System, this);
+            UpdateShapeButtonAppearance();
+            SetZoom(_zoomFactor, _isFitToPage);
+        });
+    }
+
+    private void Window_Closed(object? sender, EventArgs e)
+    {
+        SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;
+    }
+
+    private void ThemeMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Tag: string tag } &&
+            Enum.TryParse<AppThemePreference>(tag, ignoreCase: true, out var preference))
+        {
+            ThemeManager.ApplyTheme(preference, this);
+            UpdateShapeButtonAppearance();
+            SetZoom(_zoomFactor, _isFitToPage);
+        }
+    }
+
+    private void PrevPageButton_Click(object sender, RoutedEventArgs e) => NavigateRelativePage(-1);
+
+    private void NextPageButton_Click(object sender, RoutedEventArgs e) => NavigateRelativePage(1);
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
@@ -928,13 +974,13 @@ public partial class MainWindow : Window
 
         if (_currentTool == ToolMode.Shape)
         {
-            ShapeToolButton.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1F242D"));
-            ShapeToolButton.Foreground = Brushes.White;
+            ShapeToolButton.Background = GetThemeBrush("ActiveToolBrush", Brushes.Indigo);
+            ShapeToolButton.Foreground = GetThemeBrush("ActiveToolForegroundBrush", Brushes.White);
         }
         else
         {
             ShapeToolButton.Background = Brushes.Transparent;
-            ShapeToolButton.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1F242D"));
+            ShapeToolButton.Foreground = GetThemeBrush("TextPrimaryBrush", Brushes.Black);
         }
     }
 
@@ -1279,6 +1325,16 @@ public partial class MainWindow : Window
             {
                 item.IsCheckable = true;
                 item.IsChecked = string.Equals(item.Tag as string, currentTag, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        if (ThemeSubMenuItem is not null)
+        {
+            var currentThemeTag = ThemeManager.CurrentPreference.ToString();
+            foreach (var item in ThemeSubMenuItem.Items.OfType<MenuItem>())
+            {
+                item.IsCheckable = true;
+                item.IsChecked = string.Equals(item.Tag as string, currentThemeTag, StringComparison.OrdinalIgnoreCase);
             }
         }
 
@@ -1659,6 +1715,22 @@ public partial class MainWindow : Window
 
     private void UpdateStatusBar()
     {
+        var pageIndex = _currentPage is not null ? _pages.IndexOf(_currentPage) : 0;
+        if (PageCounterText is not null)
+        {
+            PageCounterText.Text = $"{pageIndex + 1} / {Math.Max(1, _pages.Count)}";
+        }
+
+        if (PrevPageButton is not null)
+        {
+            PrevPageButton.IsEnabled = pageIndex > 0;
+        }
+
+        if (NextPageButton is not null)
+        {
+            NextPageButton.IsEnabled = pageIndex >= 0 && pageIndex < _pages.Count - 1;
+        }
+
         if (StatusToolText is not null)
         {
             var toolName = _currentTool switch
@@ -1673,10 +1745,10 @@ public partial class MainWindow : Window
             };
 
             var pageInfo = _currentPage is not null
-                ? $"Trang {_pages.IndexOf(_currentPage) + 1}/{_pages.Count}: {_currentPage.Title} · {_currentPage.PaperStyleLabel}"
-                : "Trang 1/1";
+                ? $"{_currentPage.Title} · {_currentPage.PaperStyleLabel}"
+                : "Trang 1";
 
-            StatusToolText.Text = $"{pageInfo} · {PageWidth} × {PageHeight} · {toolName}";
+            StatusToolText.Text = $"{pageInfo} · {toolName}";
         }
 
         if (StrokeCountText is not null && DrawingCanvas is not null)
