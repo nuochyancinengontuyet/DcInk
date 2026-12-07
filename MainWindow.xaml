@@ -21,6 +21,41 @@
             <DockPanel LastChildFill="False">
                 <!-- Tool Selection -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
+                    <ToggleButton x:Name="SidebarToggleButton"
+                                  Content="☰ Sổ trang"
+                                  IsChecked="True"
+                                  ToolTip="Ẩn/hiện cột Sổ trang (F9)"
+                                  Padding="10,5"
+                                  Margin="0,0,6,0"
+                                  Cursor="Hand"
+                                  FontSize="13"
+                                  Checked="SidebarToggleButton_Changed"
+                                  Unchecked="SidebarToggleButton_Changed">
+                        <ToggleButton.Template>
+                            <ControlTemplate TargetType="ToggleButton">
+                                <Border x:Name="RootBorder"
+                                        Background="Transparent"
+                                        BorderBrush="#DCE2EA"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="RootBorder" Property="Background" Value="#E8ECF2" />
+                                    </Trigger>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="RootBorder" Property="Background" Value="#EEF4FF" />
+                                        <Setter TargetName="RootBorder" Property="BorderBrush" Value="#93C5FD" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </ToggleButton.Template>
+                    </ToggleButton>
+
+                    <Border Width="1" Height="22" Background="#DCE2EA" Margin="4,0,8,0" />
+
                     <RadioButton x:Name="PenToolButton"
                                  GroupName="Tools"
                                  Content="Bút (B)"
@@ -157,30 +192,70 @@
                            FontSize="12"
                            DockPanel.Dock="Left" />
 
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Right">
                     <TextBlock x:Name="PressureStatusText"
                                Text="Đầu vào: Chuột / Bút cảm ứng"
                                Foreground="#475569"
                                FontSize="12"
-                               Margin="0,0,16,0" />
+                               VerticalAlignment="Center"
+                               Margin="0,0,14,0" />
                     <TextBlock x:Name="SaveStatusText"
                                Text="Tự lưu bật"
                                Foreground="#16A34A"
                                FontSize="12"
+                               VerticalAlignment="Center"
                                Cursor="Hand"
                                ToolTip="Bấm để thử lưu lại nếu có thay đổi chưa lưu"
                                MouseLeftButtonUp="SaveStatusText_MouseLeftButtonUp"
-                               Margin="0,0,16,0" />
+                               Margin="0,0,14,0" />
                     <TextBlock x:Name="StrokeCountText"
                                Text="0 nét"
                                Foreground="#64748B"
+                               FontSize="12"
+                               VerticalAlignment="Center"
+                               Margin="0,0,12,0" />
+
+                    <Border Width="1" Height="16" Background="#DCE2EA" Margin="0,0,10,0" />
+
+                    <!-- Zoom Controls -->
+                    <Button x:Name="FitPageButton"
+                            Content="Vừa trang"
+                            ToolTip="Thu phóng vừa khung nhìn (Ctrl+0)"
+                            Padding="8,2"
+                            FontSize="12"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Click="FitPageButton_Click" />
+                    <Button x:Name="ResetZoomButton"
+                            Content="100%"
+                            ToolTip="Phóng 100% đúng kích thước gốc (Ctrl+1)"
+                            Padding="8,2"
+                            FontSize="12"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Click="ResetZoomButton_Click" />
+                    <Slider x:Name="ZoomSlider"
+                            Width="110"
+                            Minimum="25"
+                            Maximum="250"
+                            Value="100"
+                            TickFrequency="5"
+                            IsSnapToTickEnabled="False"
+                            VerticalAlignment="Center"
+                            Margin="6,0,4,0"
+                            ValueChanged="ZoomSlider_ValueChanged" />
+                    <TextBlock x:Name="ZoomValueText"
+                               Text="100%"
+                               Width="40"
+                               TextAlignment="Right"
+                               VerticalAlignment="Center"
+                               Foreground="#1F242D"
                                FontSize="12" />
                 </StackPanel>
             </DockPanel>
         </Border>
 
         <!-- Left Notebook Pages Sidebar -->
-        <Border DockPanel.Dock="Left"
+        <Border x:Name="PageSidebarBorder"
+                DockPanel.Dock="Left"
                 Width="232"
                 Background="#F8FAFC"
                 BorderBrush="#DCE2EA"
@@ -301,12 +376,16 @@
         </Border>
 
         <!-- Page Canvas Workspace -->
-        <ScrollViewer HorizontalScrollBarVisibility="Auto"
+        <ScrollViewer x:Name="CanvasScrollViewer"
+                      HorizontalScrollBarVisibility="Auto"
                       VerticalScrollBarVisibility="Auto"
                       PanningMode="None"
                       Background="#E6EBF2"
-                      Padding="24">
-            <Border Width="1200"
+                      Padding="24"
+                      SizeChanged="CanvasScrollViewer_SizeChanged"
+                      PreviewMouseWheel="CanvasScrollViewer_PreviewMouseWheel">
+            <Border x:Name="PaperContainer"
+                    Width="1200"
                     Height="840"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
@@ -314,6 +393,9 @@
                     BorderBrush="#CBD5E1"
                     BorderThickness="1"
                     CornerRadius="6">
+                <Border.LayoutTransform>
+                    <ScaleTransform x:Name="PageZoomTransform" ScaleX="1" ScaleY="1" />
+                </Border.LayoutTransform>
                 <Border.Effect>
                     <DropShadowEffect BlurRadius="18"
                                       ShadowDepth="4"

@@ -16,6 +16,9 @@ public partial class MainWindow : Window
 {
     private const int PageWidth = 1200;
     private const int PageHeight = 840;
+    private const double MinZoom = 0.25;
+    private const double MaxZoom = 2.50;
+    private const double FitPadding = 56.0;
 
     private enum ToolMode
     {
@@ -33,6 +36,7 @@ public partial class MainWindow : Window
     private static readonly SolidColorBrush SaveOkBrush = new((Color)ColorConverter.ConvertFromString("#16A34A"));
     private static readonly SolidColorBrush SaveWarnBrush = new((Color)ColorConverter.ConvertFromString("#D97706"));
     private static readonly SolidColorBrush SaveErrorBrush = new((Color)ColorConverter.ConvertFromString("#DC2626"));
+    private static readonly SolidColorBrush ActiveButtonBrush = new((Color)ColorConverter.ConvertFromString("#EEF4FF"));
 
     private NotebookPage? _currentPage;
     private ToolMode _currentTool = ToolMode.Pen;
@@ -41,6 +45,9 @@ public partial class MainWindow : Window
     private double _penSize = 3;
     private double _highlighterSize = 18;
     private double _eraserSize = 16;
+    private double _zoomFactor = 1.0;
+    private bool _isFitToPage = true;
+    private bool _isUpdatingZoomControl;
     private bool _isApplyingHistory;
     private bool _isSwitchingPage;
     private bool _manifestDirty;
@@ -67,6 +74,8 @@ public partial class MainWindow : Window
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        ApplyFitToPage();
+
         if (_pendingLoadErrors.Count == 0)
         {
             return;
@@ -800,6 +809,109 @@ public partial class MainWindow : Window
         return string.IsNullOrEmpty(cleaned) ? "Trang" : cleaned;
     }
 
+    private void SidebarToggleButton_Changed(object sender, RoutedEventArgs e)
+    {
+        if (PageSidebarBorder is null || SidebarToggleButton is null)
+        {
+            return;
+        }
+
+        PageSidebarBorder.Visibility = SidebarToggleButton.IsChecked == true
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void CanvasScrollViewer_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_isFitToPage)
+        {
+            ApplyFitToPage();
+        }
+    }
+
+    private void CanvasScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.Control)
+        {
+            return;
+        }
+
+        var step = e.Delta > 0 ? 0.1 : -0.1;
+        SetZoom(_zoomFactor + step, isFitToPage: false);
+        e.Handled = true;
+    }
+
+    private void FitPageButton_Click(object sender, RoutedEventArgs e) => ApplyFitToPage();
+
+    private void ResetZoomButton_Click(object sender, RoutedEventArgs e) => SetZoom(1.0, isFitToPage: false);
+
+    private void ZoomSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isUpdatingZoomControl || PageZoomTransform is null)
+        {
+            return;
+        }
+
+        SetZoom(e.NewValue / 100.0, isFitToPage: false);
+    }
+
+    private void ApplyFitToPage()
+    {
+        if (CanvasScrollViewer is null || PageZoomTransform is null)
+        {
+            return;
+        }
+
+        var availableWidth = CanvasScrollViewer.ActualWidth - FitPadding;
+        var availableHeight = CanvasScrollViewer.ActualHeight - FitPadding;
+        if (availableWidth <= 0 || availableHeight <= 0)
+        {
+            return;
+        }
+
+        var fitScale = Math.Min(availableWidth / PageWidth, availableHeight / PageHeight);
+        SetZoom(fitScale, isFitToPage: true);
+    }
+
+    private void SetZoom(double zoomFactor, bool isFitToPage)
+    {
+        if (PageZoomTransform is null || ZoomSlider is null || ZoomValueText is null)
+        {
+            return;
+        }
+
+        _isFitToPage = isFitToPage;
+        _zoomFactor = Math.Clamp(zoomFactor, MinZoom, MaxZoom);
+
+        PageZoomTransform.ScaleX = _zoomFactor;
+        PageZoomTransform.ScaleY = _zoomFactor;
+
+        var percent = Math.Round(_zoomFactor * 100.0);
+        _isUpdatingZoomControl = true;
+        try
+        {
+            ZoomSlider.Value = Math.Clamp(percent, ZoomSlider.Minimum, ZoomSlider.Maximum);
+        }
+        finally
+        {
+            _isUpdatingZoomControl = false;
+        }
+
+        ZoomValueText.Text = $"{percent:0}%";
+
+        if (FitPageButton is not null)
+        {
+            FitPageButton.Background = _isFitToPage ? ActiveButtonBrush : Brushes.Transparent;
+        }
+
+        if (ResetZoomButton is not null)
+        {
+            ResetZoomButton.Background = !_isFitToPage && Math.Abs(_zoomFactor - 1.0) < 0.005
+                ? ActiveButtonBrush
+                : Brushes.Transparent;
+        }
+    }
+
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (Keyboard.Modifiers == ModifierKeys.Control)
@@ -834,6 +946,26 @@ public partial class MainWindow : Window
                     NavigateRelativePage(1);
                     e.Handled = true;
                     return;
+                case Key.D0:
+                case Key.NumPad0:
+                    ApplyFitToPage();
+                    e.Handled = true;
+                    return;
+                case Key.D1:
+                case Key.NumPad1:
+                    SetZoom(1.0, isFitToPage: false);
+                    e.Handled = true;
+                    return;
+                case Key.OemPlus:
+                case Key.Add:
+                    SetZoom(_zoomFactor + 0.1, isFitToPage: false);
+                    e.Handled = true;
+                    return;
+                case Key.OemMinus:
+                case Key.Subtract:
+                    SetZoom(_zoomFactor - 0.1, isFitToPage: false);
+                    e.Handled = true;
+                    return;
             }
         }
         else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.Z)
@@ -864,6 +996,10 @@ public partial class MainWindow : Window
                     return;
                 case Key.F2:
                     RenameCurrentPage();
+                    e.Handled = true;
+                    return;
+                case Key.F9:
+                    SidebarToggleButton.IsChecked = SidebarToggleButton.IsChecked != true;
                     e.Handled = true;
                     return;
             }
