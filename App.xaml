@@ -16,6 +16,7 @@
         <SolidColorBrush x:Key="SurfaceCardSelectedBrush" Color="#EBF0F3FF" />
         <SolidColorBrush x:Key="SurfaceControlBrush" Color="#F2FFFFFF" />
         <SolidColorBrush x:Key="SurfacePopupBrush" Color="#F8FFFFFF" />
+        <SolidColorBrush x:Key="GlassRimBorderBrush" Color="#33FFFFFF" />
         <SolidColorBrush x:Key="BorderSubtleBrush" Color="#240F172A" />
         <SolidColorBrush x:Key="BorderCardBrush" Color="#1E0F172A" />
         <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FF161C27" />
@@ -51,7 +52,7 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="8"
+                                CornerRadius="11"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
@@ -155,7 +156,7 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
             <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FontSize" Value="12.5" />
             <Setter Property="Template">
@@ -163,9 +164,7 @@
                     <ControlTemplate TargetType="RadioButton">
                         <Border x:Name="RootBorder"
                                 Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="8"
+                                CornerRadius="11"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
@@ -174,8 +173,9 @@
                                 <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource HoverBrush}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource ActiveToolBrush}" />
+                                <Setter TargetName="RootBorder" Property="Background" Value="Transparent" />
                                 <Setter Property="Foreground" Value="{DynamicResource ActiveToolForegroundBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -281,7 +281,7 @@
                     <ControlTemplate TargetType="ComboBoxItem">
                         <Border x:Name="ItemBorder"
                                 Background="{TemplateBinding Background}"
-                                CornerRadius="6"
+                                CornerRadius="8"
                                 Margin="2,1"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter VerticalAlignment="Center" />
@@ -320,9 +320,9 @@
                                     <ControlTemplate TargetType="ToggleButton">
                                         <Border x:Name="Chrome"
                                                 Background="{DynamicResource SurfaceControlBrush}"
-                                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                BorderBrush="{DynamicResource GlassRimBorderBrush}"
                                                 BorderThickness="1"
-                                                CornerRadius="8">
+                                                CornerRadius="11">
                                             <Grid>
                                                 <Path Data="M 0 0 L 4 4 L 8 0"
                                                       Stroke="{DynamicResource TextSecondaryBrush}"
@@ -361,10 +361,10 @@
                                 <Border MinWidth="{TemplateBinding ActualWidth}"
                                         MaxHeight="{TemplateBinding MaxDropDownHeight}"
                                         Background="{DynamicResource SurfacePopupBrush}"
-                                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                        BorderBrush="{DynamicResource GlassRimBorderBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="10"
-                                        Padding="3">
+                                        CornerRadius="12"
+                                        Padding="4">
                                     <Border.Effect>
                                         <DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.22" Color="#000000" />
                                     </Border.Effect>
@@ -388,10 +388,10 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ContextMenu">
                         <Border Background="{DynamicResource SurfacePopupBrush}"
-                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderBrush="{DynamicResource GlassRimBorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="10"
-                                Padding="4"
+                                CornerRadius="14"
+                                Padding="5"
                                 Margin="4">
                             <Border.Effect>
                                 <DropShadowEffect BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.25" Color="#000000" />
@@ -414,7 +414,7 @@
                     <ControlTemplate TargetType="MenuItem">
                         <Border x:Name="ItemBorder"
                                 Background="Transparent"
-                                CornerRadius="6"
+                                CornerRadius="9"
                                 Margin="0,1"
                                 Padding="{TemplateBinding Padding}">
                             <Grid>
@@ -465,10 +465,10 @@
                                        Focusable="False"
                                        PopupAnimation="Fade">
                                     <Border Background="{DynamicResource SurfacePopupBrush}"
-                                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                            BorderBrush="{DynamicResource GlassRimBorderBrush}"
                                             BorderThickness="1"
-                                            CornerRadius="10"
-                                            Padding="4"
+                                            CornerRadius="14"
+                                            Padding="5"
                                             Margin="4">
                                         <Border.Effect>
                                             <DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.25" Color="#000000" />

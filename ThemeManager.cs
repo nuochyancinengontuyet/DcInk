@@ -123,54 +123,56 @@ public static class ThemeManager
 
         if (isDark)
         {
-            SetBrush(resources, "WindowBackdropTintBrush", "#5A0E131F");
-            SetBrush(resources, "WorkspaceCanvasTintBrush", "#240B101A");
-            SetBrush(resources, "SurfaceGlassBrush", "#A8192030");
-            SetBrush(resources, "SurfaceSidebarBrush", "#94151B29");
-            SetBrush(resources, "SurfaceCardBrush", "#B020283B");
-            SetBrush(resources, "SurfaceCardSelectedBrush", "#D8283457");
-            SetBrush(resources, "SurfaceControlBrush", "#EE1C2333");
-            SetBrush(resources, "SurfacePopupBrush", "#F41A2131");
-            SetBrush(resources, "BorderSubtleBrush", "#2EFFFFFF");
-            SetBrush(resources, "BorderCardBrush", "#24FFFFFF");
-            SetBrush(resources, "TextPrimaryBrush", "#FFF3F6FC");
-            SetBrush(resources, "TextSecondaryBrush", "#FF9CA8BC");
+            SetBrush(resources, "WindowBackdropTintBrush", "#3A0D1220");
+            SetBrush(resources, "WorkspaceCanvasTintBrush", "#180A0F1A");
+            SetGradientBrush(resources, "SurfaceGlassBrush", "#B8222B3F", "#94141A29");
+            SetGradientBrush(resources, "SurfaceSidebarBrush", "#A61C2436", "#88121724");
+            SetGradientBrush(resources, "SurfaceCardBrush", "#B8242D42", "#9A1B2233");
+            SetGradientBrush(resources, "SurfaceCardSelectedBrush", "#DC2F3D66", "#C8222C4D");
+            SetGradientBrush(resources, "SurfaceControlBrush", "#D8252E44", "#C41A2133");
+            SetGradientBrush(resources, "SurfacePopupBrush", "#EB1E2638", "#E4141A28");
+            SetGradientBrush(resources, "GlassRimBorderBrush", "#54FFFFFF", "#18FFFFFF");
+            SetBrush(resources, "BorderSubtleBrush", "#36FFFFFF");
+            SetBrush(resources, "BorderCardBrush", "#28FFFFFF");
+            SetBrush(resources, "TextPrimaryBrush", "#FFF5F7FC");
+            SetBrush(resources, "TextSecondaryBrush", "#FFA3B0C6");
             SetBrush(resources, "HoverBrush", "#24FFFFFF");
+            SetGradientBrush(resources, "ActiveToolBrush", "#E67578FF", "#E64F46E5");
             SetBrush(resources, "AccentBrush", "#FF6366F1");
-            SetBrush(resources, "AccentSoftBrush", "#386366F1");
-            SetBrush(resources, "AccentBorderBrush", "#FF818CF8");
-            SetBrush(resources, "ActiveToolBrush", "#FF6366F1");
+            SetBrush(resources, "AccentSoftBrush", "#3A6366F1");
+            SetBrush(resources, "AccentBorderBrush", "#FF9396FF");
             SetBrush(resources, "ActiveToolForegroundBrush", "#FFFFFFFF");
             SetBrush(resources, "DividerBrush", "#26FFFFFF");
-            SetBrush(resources, "SliderTrackBrush", "#3BFFFFFF");
-            SetBrush(resources, "SliderThumbBrush", "#FFE2E8F0");
+            SetBrush(resources, "SliderTrackBrush", "#38FFFFFF");
+            SetBrush(resources, "SliderThumbBrush", "#FFF1F5F9");
             SetBrush(resources, "SaveOkBrush", "#FF4ADE80");
             SetBrush(resources, "SaveWarnBrush", "#FFFBBF24");
             SetBrush(resources, "SaveErrorBrush", "#FFF87171");
         }
         else
         {
-            SetBrush(resources, "WindowBackdropTintBrush", "#58EBF0F7");
-            SetBrush(resources, "WorkspaceCanvasTintBrush", "#26DCE4F0");
-            SetBrush(resources, "SurfaceGlassBrush", "#B8FFFFFF");
-            SetBrush(resources, "SurfaceSidebarBrush", "#A6F8FAFC");
-            SetBrush(resources, "SurfaceCardBrush", "#D4FFFFFF");
-            SetBrush(resources, "SurfaceCardSelectedBrush", "#EBF0F3FF");
-            SetBrush(resources, "SurfaceControlBrush", "#F2FFFFFF");
-            SetBrush(resources, "SurfacePopupBrush", "#F8FFFFFF");
+            SetBrush(resources, "WindowBackdropTintBrush", "#3CEBF0F8");
+            SetBrush(resources, "WorkspaceCanvasTintBrush", "#1ADCE4F2");
+            SetGradientBrush(resources, "SurfaceGlassBrush", "#D4FFFFFF", "#A8EEF3FC");
+            SetGradientBrush(resources, "SurfaceSidebarBrush", "#C2FFFFFF", "#9CEAF0FA");
+            SetGradientBrush(resources, "SurfaceCardBrush", "#DCFFFFFF", "#B8F4F7FD");
+            SetGradientBrush(resources, "SurfaceCardSelectedBrush", "#EEEDF0FF", "#DCE2E7FF");
+            SetGradientBrush(resources, "SurfaceControlBrush", "#E6FFFFFF", "#CCF1F5FC");
+            SetGradientBrush(resources, "SurfacePopupBrush", "#F5FFFFFF", "#EBF3F6FC");
+            SetGradientBrush(resources, "GlassRimBorderBrush", "#CCFFFFFF", "#2E0F172A");
             SetBrush(resources, "BorderSubtleBrush", "#240F172A");
             SetBrush(resources, "BorderCardBrush", "#1E0F172A");
             SetBrush(resources, "TextPrimaryBrush", "#FF161C27");
             SetBrush(resources, "TextSecondaryBrush", "#FF5B6678");
-            SetBrush(resources, "HoverBrush", "#120F172A");
+            SetBrush(resources, "HoverBrush", "#140F172A");
+            SetGradientBrush(resources, "ActiveToolBrush", "#F06366F1", "#F04338CA");
             SetBrush(resources, "AccentBrush", "#FF4F46E5");
-            SetBrush(resources, "AccentSoftBrush", "#1F4F46E5");
+            SetBrush(resources, "AccentSoftBrush", "#224F46E5");
             SetBrush(resources, "AccentBorderBrush", "#FF6366F1");
-            SetBrush(resources, "ActiveToolBrush", "#FF4F46E5");
             SetBrush(resources, "ActiveToolForegroundBrush", "#FFFFFFFF");
             SetBrush(resources, "DividerBrush", "#1D0F172A");
             SetBrush(resources, "SliderTrackBrush", "#2E0F172A");
-            SetBrush(resources, "SliderThumbBrush", "#FF4F46E5");
+            SetBrush(resources, "SliderThumbBrush", "#FFFFFFFF");
             SetBrush(resources, "SaveOkBrush", "#FF16A34A");
             SetBrush(resources, "SaveWarnBrush", "#FFD97706");
             SetBrush(resources, "SaveErrorBrush", "#FFDC2626");
@@ -180,6 +182,17 @@ public static class ThemeManager
     private static void SetBrush(ResourceDictionary resources, string key, string hex)
     {
         var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        brush.Freeze();
+        resources[key] = brush;
+    }
+
+    private static void SetGradientBrush(ResourceDictionary resources, string key, string topHex, string bottomHex)
+    {
+        var brush = new LinearGradientBrush(
+            (Color)ColorConverter.ConvertFromString(topHex),
+            (Color)ColorConverter.ConvertFromString(bottomHex),
+            new Point(0, 0),
+            new Point(0, 1));
         brush.Freeze();
         resources[key] = brush;
     }

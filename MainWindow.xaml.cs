@@ -8,6 +8,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Ink;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -163,6 +164,7 @@ public partial class MainWindow : Window
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         ApplyFitToPage();
+        UpdateToolIndicator(animate: false);
 
         if (_pendingLoadErrors.Count == 0)
         {
@@ -997,6 +999,60 @@ public partial class MainWindow : Window
         ApplyDrawingAttributes();
     }
 
+    private void ToolStripGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdateToolIndicator(animate: false);
+    }
+
+    private FrameworkElement? GetActiveToolElement() => _currentTool switch
+    {
+        ToolMode.Pen => PenToolButton,
+        ToolMode.Highlighter => HighlighterToolButton,
+        ToolMode.StrokeEraser => StrokeEraserToolButton,
+        ToolMode.PointEraser => PointEraserToolButton,
+        ToolMode.Select => SelectToolButton,
+        ToolMode.Shape => ShapeToolButton,
+        _ => PenToolButton
+    };
+
+    private void UpdateToolIndicator(bool animate)
+    {
+        if (!IsLoaded || ToolStripGrid is null || ActiveToolIndicator is null || ToolIndicatorTransform is null)
+        {
+            return;
+        }
+
+        var target = GetActiveToolElement();
+        if (target is null || target.ActualWidth <= 0)
+        {
+            return;
+        }
+
+        var position = target.TranslatePoint(new Point(0, 0), ToolStripGrid);
+        var targetX = position.X;
+        var targetWidth = target.ActualWidth;
+
+        if (!animate)
+        {
+            ToolIndicatorTransform.BeginAnimation(TranslateTransform.XProperty, null);
+            ActiveToolIndicator.BeginAnimation(WidthProperty, null);
+            ToolIndicatorTransform.X = targetX;
+            ActiveToolIndicator.Width = targetWidth;
+            return;
+        }
+
+        var duration = TimeSpan.FromMilliseconds(220);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+        ToolIndicatorTransform.BeginAnimation(
+            TranslateTransform.XProperty,
+            new DoubleAnimation(targetX, duration) { EasingFunction = ease });
+
+        ActiveToolIndicator.BeginAnimation(
+            WidthProperty,
+            new DoubleAnimation(targetWidth, duration) { EasingFunction = ease });
+    }
+
     private void UpdateShapeButtonAppearance()
     {
         if (ShapeToolButton is null)
@@ -1004,16 +1060,19 @@ public partial class MainWindow : Window
             return;
         }
 
+        ShapeToolButton.Background = Brushes.Transparent;
         if (_currentTool == ToolMode.Shape)
         {
-            ShapeToolButton.Background = GetThemeBrush("ActiveToolBrush", Brushes.Indigo);
             ShapeToolButton.Foreground = GetThemeBrush("ActiveToolForegroundBrush", Brushes.White);
+            ShapeToolButton.FontWeight = FontWeights.SemiBold;
         }
         else
         {
-            ShapeToolButton.Background = Brushes.Transparent;
             ShapeToolButton.Foreground = GetThemeBrush("TextPrimaryBrush", Brushes.Black);
+            ShapeToolButton.FontWeight = FontWeights.Normal;
         }
+
+        UpdateToolIndicator(animate: true);
     }
 
     private void DrawingCanvas_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)

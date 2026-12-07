@@ -58,13 +58,13 @@
                 </StackPanel>
             </Grid>
 
-            <!-- Floating Frosted-Glass Top Toolbar -->
+            <!-- Floating Liquid-Glass Top Toolbar -->
             <Border x:Name="TopToolbarBorder"
                     DockPanel.Dock="Top"
                     Margin="10,2,10,6"
-                    CornerRadius="12"
+                    CornerRadius="16"
                     Background="{DynamicResource SurfaceGlassBrush}"
-                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderBrush="{DynamicResource GlassRimBorderBrush}"
                     BorderThickness="1"
                     Padding="10,6"
                     SizeChanged="TopToolbar_SizeChanged">
@@ -114,50 +114,75 @@
 
                         <Border Width="1" Height="22" Background="{DynamicResource DividerBrush}" Margin="4,0,6,0" />
 
-                        <RadioButton x:Name="PenToolButton"
-                                     GroupName="Tools"
-                                     Content="Bút"
-                                     ToolTip="Bút (B)"
-                                     IsChecked="True"
-                                     Style="{StaticResource ToolToggleButtonStyle}"
-                                     Checked="PenToolButton_Checked" />
-                        <RadioButton x:Name="HighlighterToolButton"
-                                     GroupName="Tools"
-                                     Content="Đánh dấu"
-                                     ToolTip="Đánh dấu (M)"
-                                     Style="{StaticResource ToolToggleButtonStyle}"
-                                     Checked="HighlighterToolButton_Checked" />
-                        <RadioButton x:Name="StrokeEraserToolButton"
-                                     GroupName="Tools"
-                                     Content="Tẩy nét"
-                                     ToolTip="Tẩy nét (E)"
-                                     Style="{StaticResource ToolToggleButtonStyle}"
-                                     Checked="StrokeEraserToolButton_Checked" />
-                        <RadioButton x:Name="PointEraserToolButton"
-                                     GroupName="Tools"
-                                     Content="Tẩy điểm"
-                                     ToolTip="Tẩy điểm (D)"
-                                     Style="{StaticResource ToolToggleButtonStyle}"
-                                     Checked="PointEraserToolButton_Checked" />
-                        <RadioButton x:Name="SelectToolButton"
-                                     GroupName="Tools"
-                                     Content="Chọn"
-                                     ToolTip="Chọn vùng (lasso), kéo di chuyển hoặc đổi kích thước nét (L)"
-                                     Style="{StaticResource ToolToggleButtonStyle}"
-                                     Checked="SelectToolButton_Checked" />
-                        <Button x:Name="ShapeToolButton"
-                                Content="Hình ▾"
-                                ToolTip="Vẽ hình: Đường thẳng, Mũi tên, Chữ nhật (S · giữ Shift để căn thẳng/vuông)"
-                                Style="{StaticResource ToolbarButtonStyle}"
-                                Click="ShapeToolButton_Click">
-                            <Button.ContextMenu>
-                                <ContextMenu x:Name="ShapeToolMenu">
-                                    <MenuItem Header="Đường thẳng" Tag="Line" Click="ShapeKindMenu_Click" />
-                                    <MenuItem Header="Mũi tên" Tag="Arrow" Click="ShapeKindMenu_Click" />
-                                    <MenuItem Header="Chữ nhật" Tag="Rectangle" Click="ShapeKindMenu_Click" />
-                                </ContextMenu>
-                            </Button.ContextMenu>
-                        </Button>
+                        <Grid x:Name="ToolStripGrid" VerticalAlignment="Center" SizeChanged="ToolStripGrid_SizeChanged">
+                            <Border x:Name="ActiveToolIndicator"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Stretch"
+                                    Width="44"
+                                    CornerRadius="11"
+                                    Background="{DynamicResource ActiveToolBrush}"
+                                    BorderBrush="{DynamicResource GlassRimBorderBrush}"
+                                    BorderThickness="1"
+                                    IsHitTestVisible="False">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="ToolIndicatorTransform" X="0" />
+                                </Border.RenderTransform>
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="12"
+                                                      ShadowDepth="2"
+                                                      Direction="270"
+                                                      Opacity="0.28"
+                                                      Color="#4F46E5" />
+                                </Border.Effect>
+                            </Border>
+
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <RadioButton x:Name="PenToolButton"
+                                             GroupName="Tools"
+                                             Content="Bút"
+                                             ToolTip="Bút (B)"
+                                             IsChecked="True"
+                                             Style="{StaticResource ToolToggleButtonStyle}"
+                                             Checked="PenToolButton_Checked" />
+                                <RadioButton x:Name="HighlighterToolButton"
+                                             GroupName="Tools"
+                                             Content="Đánh dấu"
+                                             ToolTip="Đánh dấu (M)"
+                                             Style="{StaticResource ToolToggleButtonStyle}"
+                                             Checked="HighlighterToolButton_Checked" />
+                                <RadioButton x:Name="StrokeEraserToolButton"
+                                             GroupName="Tools"
+                                             Content="Tẩy nét"
+                                             ToolTip="Tẩy nét (E)"
+                                             Style="{StaticResource ToolToggleButtonStyle}"
+                                             Checked="StrokeEraserToolButton_Checked" />
+                                <RadioButton x:Name="PointEraserToolButton"
+                                             GroupName="Tools"
+                                             Content="Tẩy điểm"
+                                             ToolTip="Tẩy điểm (D)"
+                                             Style="{StaticResource ToolToggleButtonStyle}"
+                                             Checked="PointEraserToolButton_Checked" />
+                                <RadioButton x:Name="SelectToolButton"
+                                             GroupName="Tools"
+                                             Content="Chọn"
+                                             ToolTip="Chọn vùng (lasso), kéo di chuyển hoặc đổi kích thước nét (L)"
+                                             Style="{StaticResource ToolToggleButtonStyle}"
+                                             Checked="SelectToolButton_Checked" />
+                                <Button x:Name="ShapeToolButton"
+                                        Content="Hình ▾"
+                                        ToolTip="Vẽ hình: Đường thẳng, Mũi tên, Chữ nhật (S · giữ Shift để căn thẳng/vuông)"
+                                        Style="{StaticResource ToolbarButtonStyle}"
+                                        Click="ShapeToolButton_Click">
+                                    <Button.ContextMenu>
+                                        <ContextMenu x:Name="ShapeToolMenu">
+                                            <MenuItem Header="Đường thẳng" Tag="Line" Click="ShapeKindMenu_Click" />
+                                            <MenuItem Header="Mũi tên" Tag="Arrow" Click="ShapeKindMenu_Click" />
+                                            <MenuItem Header="Chữ nhật" Tag="Rectangle" Click="ShapeKindMenu_Click" />
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
 
                         <Border Width="1" Height="22" Background="{DynamicResource DividerBrush}" Margin="7,0" />
 
@@ -333,12 +358,12 @@
                 </DockPanel>
             </Border>
 
-            <!-- Floating Frosted-Glass Bottom Status & Navigation Strip -->
+            <!-- Floating Liquid-Glass Bottom Status & Navigation Strip -->
             <Border DockPanel.Dock="Bottom"
                     Margin="10,4,10,8"
-                    CornerRadius="10"
+                    CornerRadius="14"
                     Background="{DynamicResource SurfaceGlassBrush}"
-                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderBrush="{DynamicResource GlassRimBorderBrush}"
                     BorderThickness="1"
                     Padding="10,4">
                 <Grid>
@@ -442,14 +467,14 @@
                 </Grid>
             </Border>
 
-            <!-- Floating Frosted-Glass Left Notebook Sidebar -->
+            <!-- Floating Liquid-Glass Left Notebook Sidebar -->
             <Border x:Name="PageSidebarBorder"
                     DockPanel.Dock="Left"
                     Width="252"
                     Margin="10,0,0,4"
-                    CornerRadius="12"
+                    CornerRadius="16"
                     Background="{DynamicResource SurfaceSidebarBrush}"
-                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderBrush="{DynamicResource GlassRimBorderBrush}"
                     BorderThickness="1"
                     ClipToBounds="True">
                 <DockPanel>
