@@ -37,7 +37,7 @@
         </Style>
 
         <Style x:Key="ToolToggleButtonStyle" TargetType="RadioButton">
-            <Setter Property="Padding" Value="11,5" />
+            <Setter Property="Padding" Value="9,5" />
             <Setter Property="Margin" Value="2,0" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="#1F242D" />

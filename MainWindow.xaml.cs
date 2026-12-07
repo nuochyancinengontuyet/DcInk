@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -27,7 +28,8 @@ public partial class MainWindow : Window
         Highlighter,
         StrokeEraser,
         PointEraser,
-        Select
+        Select,
+        Shape
     }
 
     private readonly ObservableCollection<NotebookPage> _pages = [];
@@ -55,7 +57,10 @@ public partial class MainWindow : Window
     private bool _isApplyingHistory;
     private bool _isSwitchingPage;
     private bool _manifestDirty;
-    private StrokeTransformChange? _pendingMoveChange;
+    private StrokeTransformChange? _pendingTransformChange;
+    private ShapeKind _currentShapeKind = ShapeKind.Rectangle;
+    private bool _isDrawingShape;
+    private Point _shapeStartPoint;
 
     public MainWindow()
     {
@@ -731,14 +736,28 @@ public partial class MainWindow : Window
             return;
         }
 
+        UpdateShapeButtonAppearance();
+
         if (_currentTool == ToolMode.Select)
         {
             DrawingCanvas.EditingMode = InkCanvasEditingMode.Select;
+            DrawingCanvas.Cursor = Cursors.Arrow;
             UpdateStatusBar();
             return;
         }
 
+        if (_currentTool == ToolMode.Shape)
+        {
+            DrawingCanvas.Select(new StrokeCollection());
+            DrawingCanvas.EditingMode = InkCanvasEditingMode.None;
+            DrawingCanvas.Cursor = Cursors.Cross;
+            UpdateStatusBar();
+            return;
+        }
+
+        CancelShapePreview();
         DrawingCanvas.Select(new StrokeCollection());
+        DrawingCanvas.Cursor = Cursors.Arrow;
 
         if (_currentTool == ToolMode.StrokeEraser)
         {
@@ -793,7 +812,7 @@ public partial class MainWindow : Window
         SizeSlider.Value = size;
         SizeValueText.Text = $"{(int)size} px";
 
-        if (_currentTool is ToolMode.Pen or ToolMode.Highlighter)
+        if (_currentTool is ToolMode.Pen or ToolMode.Highlighter or ToolMode.Shape)
         {
             var activeColor = _currentTool == ToolMode.Highlighter ? _highlighterColor : _penColor;
             SelectColorSwatch(activeColor);
@@ -856,20 +875,161 @@ public partial class MainWindow : Window
         ApplyDrawingAttributes();
     }
 
+    private void ShapeToolButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ShapeToolMenu is null || ShapeToolButton is null)
+        {
+            return;
+        }
+
+        var currentTag = _currentShapeKind.ToString();
+        foreach (var item in ShapeToolMenu.Items.OfType<MenuItem>())
+        {
+            item.IsCheckable = true;
+            item.IsChecked = _currentTool == ToolMode.Shape &&
+                             string.Equals(item.Tag as string, currentTag, StringComparison.OrdinalIgnoreCase);
+        }
+
+        ShapeToolMenu.PlacementTarget = ShapeToolButton;
+        ShapeToolMenu.Placement = PlacementMode.Bottom;
+        ShapeToolMenu.IsOpen = true;
+    }
+
+    private void ShapeKindMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Tag: string tag } &&
+            Enum.TryParse<ShapeKind>(tag, ignoreCase: true, out var kind))
+        {
+            ActivateShapeTool(kind);
+        }
+    }
+
+    private void ActivateShapeTool(ShapeKind kind)
+    {
+        _currentShapeKind = kind;
+        _currentTool = ToolMode.Shape;
+
+        PenToolButton.IsChecked = false;
+        HighlighterToolButton.IsChecked = false;
+        StrokeEraserToolButton.IsChecked = false;
+        PointEraserToolButton.IsChecked = false;
+        SelectToolButton.IsChecked = false;
+
+        SyncControlsToCurrentTool();
+        ApplyDrawingAttributes();
+    }
+
+    private void UpdateShapeButtonAppearance()
+    {
+        if (ShapeToolButton is null)
+        {
+            return;
+        }
+
+        if (_currentTool == ToolMode.Shape)
+        {
+            ShapeToolButton.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1F242D"));
+            ShapeToolButton.Foreground = Brushes.White;
+        }
+        else
+        {
+            ShapeToolButton.Background = Brushes.Transparent;
+            ShapeToolButton.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1F242D"));
+        }
+    }
+
+    private void DrawingCanvas_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_currentTool != ToolMode.Shape)
+        {
+            return;
+        }
+
+        _shapeStartPoint = ClampToPage(e.GetPosition(DrawingCanvas));
+        _isDrawingShape = true;
+        DrawingCanvas.CaptureMouse();
+
+        ShapePreviewLine.Stroke = new SolidColorBrush(_penColor);
+        ShapePreviewLine.StrokeThickness = _penSize;
+        ShapePreviewLine.Points = new PointCollection([_shapeStartPoint]);
+        ShapePreviewLine.Visibility = Visibility.Visible;
+        e.Handled = true;
+    }
+
+    private void DrawingCanvas_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_isDrawingShape || _currentTool != ToolMode.Shape)
+        {
+            return;
+        }
+
+        var current = ClampToPage(e.GetPosition(DrawingCanvas));
+        var constrain = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        var points = ShapeStrokeBuilder.BuildPoints(_currentShapeKind, _shapeStartPoint, current, constrain);
+        ShapePreviewLine.Points = new PointCollection(points);
+        e.Handled = true;
+    }
+
+    private void DrawingCanvas_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isDrawingShape)
+        {
+            return;
+        }
+
+        var endPoint = ClampToPage(e.GetPosition(DrawingCanvas));
+        var constrain = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        CancelShapePreview();
+
+        var dx = endPoint.X - _shapeStartPoint.X;
+        var dy = endPoint.Y - _shapeStartPoint.Y;
+        if (Math.Sqrt(dx * dx + dy * dy) >= 3.0)
+        {
+            var stroke = ShapeStrokeBuilder.CreateStroke(
+                _currentShapeKind,
+                _shapeStartPoint,
+                endPoint,
+                _penColor,
+                _penSize,
+                constrain);
+            DrawingCanvas.Strokes.Add(stroke);
+        }
+
+        e.Handled = true;
+    }
+
+    private void CancelShapePreview()
+    {
+        _isDrawingShape = false;
+        if (DrawingCanvas is not null && DrawingCanvas.IsMouseCaptured)
+        {
+            DrawingCanvas.ReleaseMouseCapture();
+        }
+
+        if (ShapePreviewLine is not null)
+        {
+            ShapePreviewLine.Visibility = Visibility.Collapsed;
+            ShapePreviewLine.Points.Clear();
+        }
+    }
+
+    private static Point ClampToPage(Point pt) =>
+        new(Math.Clamp(pt.X, 0, PageWidth), Math.Clamp(pt.Y, 0, PageHeight));
+
     private void DrawingCanvas_SelectionMoving(object sender, InkCanvasSelectionEditingEventArgs e)
     {
         var dx = e.NewRectangle.X - e.OldRectangle.X;
         var dy = e.NewRectangle.Y - e.OldRectangle.Y;
         if (Math.Abs(dx) < 0.01 && Math.Abs(dy) < 0.01)
         {
-            _pendingMoveChange = null;
+            _pendingTransformChange = null;
             return;
         }
 
         var selected = DrawingCanvas.GetSelectedStrokes().ToList();
         if (selected.Count == 0)
         {
-            _pendingMoveChange = null;
+            _pendingTransformChange = null;
             return;
         }
 
@@ -879,21 +1039,67 @@ public partial class MainWindow : Window
         var inverse = Matrix.Identity;
         inverse.Translate(-dx, -dy);
 
-        _pendingMoveChange = new StrokeTransformChange(selected, forward, inverse);
+        _pendingTransformChange = new StrokeTransformChange(selected, forward, inverse);
     }
 
     private void DrawingCanvas_SelectionMoved(object sender, EventArgs e)
     {
-        if (_currentPage is null || _pendingMoveChange is null)
+        CommitPendingTransformChange();
+    }
+
+    private void DrawingCanvas_SelectionResizing(object sender, InkCanvasSelectionEditingEventArgs e)
+    {
+        var oldRect = e.OldRectangle;
+        var newRect = e.NewRectangle;
+        if (oldRect.Width < 0.01 || oldRect.Height < 0.01 || newRect.Width < 0.01 || newRect.Height < 0.01)
         {
-            _pendingMoveChange = null;
+            _pendingTransformChange = null;
             return;
         }
 
-        var moveChange = _pendingMoveChange;
-        _pendingMoveChange = null;
+        var selected = DrawingCanvas.GetSelectedStrokes().ToList();
+        if (selected.Count == 0)
+        {
+            _pendingTransformChange = null;
+            return;
+        }
 
-        _currentPage.UndoStack.Push(moveChange);
+        var scaleX = newRect.Width / oldRect.Width;
+        var scaleY = newRect.Height / oldRect.Height;
+
+        var forward = Matrix.Identity;
+        forward.Translate(-oldRect.X, -oldRect.Y);
+        forward.Scale(scaleX, scaleY);
+        forward.Translate(newRect.X, newRect.Y);
+
+        var inverse = forward;
+        if (!inverse.HasInverse)
+        {
+            _pendingTransformChange = null;
+            return;
+        }
+
+        inverse.Invert();
+        _pendingTransformChange = new StrokeTransformChange(selected, forward, inverse);
+    }
+
+    private void DrawingCanvas_SelectionResized(object sender, EventArgs e)
+    {
+        CommitPendingTransformChange();
+    }
+
+    private void CommitPendingTransformChange()
+    {
+        if (_currentPage is null || _pendingTransformChange is null)
+        {
+            _pendingTransformChange = null;
+            return;
+        }
+
+        var transformChange = _pendingTransformChange;
+        _pendingTransformChange = null;
+
+        _currentPage.UndoStack.Push(transformChange);
         _currentPage.RedoStack.Clear();
         _dirtyPageIds.Add(_currentPage.Id);
         _dirtyThumbnailPageIds.Add(_currentPage.Id);
@@ -1089,15 +1295,18 @@ public partial class MainWindow : Window
         }
 
         var width = TopToolbarBorder.ActualWidth;
-        var hideClear = width < 1210;
-        var hidePaper = width < 1110;
-        var hideUndoRedo = width < 960;
+        var hideClear = width < 1280;
+        var hidePaper = width < 1180;
+        var hideUndoRedo = width < 1030;
+        var compactLeft = width < 920;
 
         ClearButton.Visibility = hideClear ? Visibility.Collapsed : Visibility.Visible;
         PaperStylePanel.Visibility = hidePaper ? Visibility.Collapsed : Visibility.Visible;
         UndoButton.Visibility = hideUndoRedo ? Visibility.Collapsed : Visibility.Visible;
         RedoButton.Visibility = hideUndoRedo ? Visibility.Collapsed : Visibility.Visible;
         ActionsDivider.Visibility = hideUndoRedo && hideClear ? Visibility.Collapsed : Visibility.Visible;
+        SizeLabelText.Visibility = compactLeft ? Visibility.Collapsed : Visibility.Visible;
+        SizeSlider.Width = compactLeft ? 52 : 74;
 
         OverflowClearMenuItem.Visibility = hideClear ? Visibility.Visible : Visibility.Collapsed;
         OverflowClearSeparator.Visibility = hideClear ? Visibility.Visible : Visibility.Collapsed;
@@ -1105,9 +1314,33 @@ public partial class MainWindow : Window
         OverflowUndoMenuItem.Visibility = hideUndoRedo ? Visibility.Visible : Visibility.Collapsed;
         OverflowRedoMenuItem.Visibility = hideUndoRedo ? Visibility.Visible : Visibility.Collapsed;
 
-        ToolbarOverflowButton.Visibility = hideClear || hidePaper || hideUndoRedo
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        // Keep ⋯ always visible so "Lưu ngay" and "Giới thiệu DcInk" are always accessible.
+        ToolbarOverflowButton.Visibility = Visibility.Visible;
+    }
+
+    private void AboutMenu_Click(object sender, RoutedEventArgs e)
+    {
+        var versionInfo = GetAppVersionInfo();
+        MessageBox.Show(
+            this,
+            $"DcInk — Ứng dụng ghi chú bài học và bản vẽ offline\n\n" +
+            $"Phiên bản: {versionInfo}\n" +
+            $"Thư mục dữ liệu: {NotebookStorage.DefaultDataDirectory}",
+            "Giới thiệu DcInk",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
+    }
+
+    public static string GetAppVersionInfo()
+    {
+        var assembly = Assembly.GetExecutingAssembly();
+        var infoVersion = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(infoVersion))
+        {
+            return infoVersion;
+        }
+
+        return assembly.GetName().Version?.ToString() ?? "1.0.0";
     }
 
     private void ExportPngButton_Click(object sender, RoutedEventArgs e) => ExportPng();
@@ -1379,7 +1612,17 @@ public partial class MainWindow : Window
                     SelectToolButton.IsChecked = true;
                     e.Handled = true;
                     return;
+                case Key.S:
+                    ActivateShapeTool(_currentShapeKind);
+                    e.Handled = true;
+                    return;
                 case Key.Escape:
+                    if (_isDrawingShape)
+                    {
+                        CancelShapePreview();
+                        e.Handled = true;
+                        return;
+                    }
                     if (DrawingCanvas.GetSelectedStrokes().Count > 0)
                     {
                         DrawingCanvas.Select(new StrokeCollection());
@@ -1425,6 +1668,7 @@ public partial class MainWindow : Window
                 ToolMode.StrokeEraser => "Tẩy nét",
                 ToolMode.PointEraser => "Tẩy điểm",
                 ToolMode.Select => "Chọn vùng",
+                ToolMode.Shape => $"Hình: {ShapeStrokeBuilder.GetDisplayName(_currentShapeKind)}",
                 _ => "Bút"
             };
 

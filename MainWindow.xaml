@@ -86,9 +86,22 @@
                     <RadioButton x:Name="SelectToolButton"
                                  GroupName="Tools"
                                  Content="Chọn"
-                                 ToolTip="Chọn vùng (lasso) và kéo di chuyển nét (L)"
+                                 ToolTip="Chọn vùng (lasso), kéo di chuyển hoặc đổi kích thước nét (L)"
                                  Style="{StaticResource ToolToggleButtonStyle}"
                                  Checked="SelectToolButton_Checked" />
+                    <Button x:Name="ShapeToolButton"
+                            Content="Hình ▾"
+                            ToolTip="Vẽ hình: Đường thẳng, Mũi tên, Chữ nhật (S · giữ Shift để căn thẳng/vuông)"
+                            Style="{StaticResource ToolbarButtonStyle}"
+                            Click="ShapeToolButton_Click">
+                        <Button.ContextMenu>
+                            <ContextMenu x:Name="ShapeToolMenu">
+                                <MenuItem Header="Đường thẳng" Tag="Line" Click="ShapeKindMenu_Click" />
+                                <MenuItem Header="Mũi tên" Tag="Arrow" Click="ShapeKindMenu_Click" />
+                                <MenuItem Header="Chữ nhật" Tag="Rectangle" Click="ShapeKindMenu_Click" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
 
                     <Border Width="1" Height="22" Background="#DCE2EA" Margin="8,0" />
 
@@ -215,8 +228,8 @@
                     </Button>
                     <Button x:Name="ToolbarOverflowButton"
                             Content="⋯"
-                            ToolTip="Thêm thao tác"
-                            Visibility="Collapsed"
+                            ToolTip="Thêm thao tác &amp; Giới thiệu"
+                            Visibility="Visible"
                             FontSize="15"
                             FontWeight="Bold"
                             Padding="8,3"
@@ -249,6 +262,9 @@
                                           Header="Xóa toàn bộ nét"
                                           Visibility="Collapsed"
                                           Click="ClearButton_Click" />
+                                <Separator />
+                                <MenuItem Header="Giới thiệu DcInk"
+                                          Click="AboutMenu_Click" />
                             </ContextMenu>
                         </Button.ContextMenu>
                     </Button>
@@ -517,30 +533,49 @@
                                       Opacity="0.12"
                                       Color="#0F172A" />
                 </Border.Effect>
-                <InkCanvas x:Name="DrawingCanvas"
-                           Width="1200"
-                           Height="840"
-                           Background="#FFFDF9"
-                           EditingMode="Ink"
-                           EditingModeInverted="EraseByStroke"
-                           MoveEnabled="True"
-                           ResizeEnabled="False"
-                           UseCustomCursor="False"
-                           StylusDown="DrawingCanvas_StylusEvent"
-                           StylusMove="DrawingCanvas_StylusEvent"
-                           StrokeCollected="DrawingCanvas_StrokeCollected"
-                           SelectionMoving="DrawingCanvas_SelectionMoving"
-                           SelectionMoved="DrawingCanvas_SelectionMoved">
-                    <InkCanvas.DefaultDrawingAttributes>
-                        <ink:DrawingAttributes Color="#1F242D"
-                                               Width="3"
-                                               Height="3"
-                                               FitToCurve="True"
-                                               IgnorePressure="False"
-                                               IsHighlighter="False"
-                                               StylusTip="Ellipse" />
-                    </InkCanvas.DefaultDrawingAttributes>
-                </InkCanvas>
+                <Grid Width="1200" Height="840">
+                    <InkCanvas x:Name="DrawingCanvas"
+                               Width="1200"
+                               Height="840"
+                               Background="#FFFDF9"
+                               EditingMode="Ink"
+                               EditingModeInverted="EraseByStroke"
+                               MoveEnabled="True"
+                               ResizeEnabled="True"
+                               UseCustomCursor="False"
+                               StylusDown="DrawingCanvas_StylusEvent"
+                               StylusMove="DrawingCanvas_StylusEvent"
+                               StrokeCollected="DrawingCanvas_StrokeCollected"
+                               SelectionMoving="DrawingCanvas_SelectionMoving"
+                               SelectionMoved="DrawingCanvas_SelectionMoved"
+                               SelectionResizing="DrawingCanvas_SelectionResizing"
+                               SelectionResized="DrawingCanvas_SelectionResized"
+                               PreviewMouseLeftButtonDown="DrawingCanvas_PreviewMouseLeftButtonDown"
+                               PreviewMouseMove="DrawingCanvas_PreviewMouseMove"
+                               PreviewMouseLeftButtonUp="DrawingCanvas_PreviewMouseLeftButtonUp">
+                        <InkCanvas.DefaultDrawingAttributes>
+                            <ink:DrawingAttributes Color="#1F242D"
+                                                   Width="3"
+                                                   Height="3"
+                                                   FitToCurve="True"
+                                                   IgnorePressure="False"
+                                                   IsHighlighter="False"
+                                                   StylusTip="Ellipse" />
+                        </InkCanvas.DefaultDrawingAttributes>
+                    </InkCanvas>
+                    <Canvas x:Name="ShapePreviewOverlay"
+                            Width="1200"
+                            Height="840"
+                            IsHitTestVisible="False">
+                        <Polyline x:Name="ShapePreviewLine"
+                                  Stroke="#1F242D"
+                                  StrokeThickness="3"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Visibility="Collapsed" />
+                    </Canvas>
+                </Grid>
             </Border>
         </ScrollViewer>
     </DockPanel>

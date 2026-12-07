@@ -9,6 +9,18 @@
     <AssemblyName>DcInk</AssemblyName>
     <RootNamespace>DcInk</RootNamespace>
     <ApplicationTitle>DcInk</ApplicationTitle>
+    <Version>1.0.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
+
+  <Target Name="SetGitSourceRevisionId" BeforeTargets="InitializeSourceControlInformation;GetAssemblyVersion;GenerateAssemblyInfo">
+    <Exec Command="git rev-parse --short HEAD" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="Low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="GitCommitShort" />
+      <Output TaskParameter="ExitCode" PropertyName="GitExitCode" />
+    </Exec>
+    <PropertyGroup Condition="'$(GitExitCode)' == '0' and '$(GitCommitShort)' != ''">
+      <SourceRevisionId>$(GitCommitShort.Trim())</SourceRevisionId>
+    </PropertyGroup>
+  </Target>
 
 </Project>
