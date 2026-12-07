@@ -12,7 +12,68 @@ public enum PaperStyle
     Grid
 }
 
-public sealed record StrokeChange(StrokeCollection Added, StrokeCollection Removed);
+public interface IHistoryAction
+{
+    void Undo(StrokeCollection targetStrokes);
+    void Redo(StrokeCollection targetStrokes);
+}
+
+public sealed record StrokeChange(StrokeCollection Added, StrokeCollection Removed) : IHistoryAction
+{
+    public void Undo(StrokeCollection targetStrokes)
+    {
+        if (Added.Count > 0)
+        {
+            targetStrokes.Remove(Added);
+        }
+
+        if (Removed.Count > 0)
+        {
+            targetStrokes.Add(Removed);
+        }
+    }
+
+    public void Redo(StrokeCollection targetStrokes)
+    {
+        if (Removed.Count > 0)
+        {
+            targetStrokes.Remove(Removed);
+        }
+
+        if (Added.Count > 0)
+        {
+            targetStrokes.Add(Added);
+        }
+    }
+}
+
+public sealed record StrokeTransformChange(
+    IReadOnlyList<Stroke> Strokes,
+    Matrix ForwardTransform,
+    Matrix InverseTransform) : IHistoryAction
+{
+    public void Undo(StrokeCollection targetStrokes)
+    {
+        foreach (var stroke in Strokes)
+        {
+            if (targetStrokes.Contains(stroke))
+            {
+                stroke.Transform(InverseTransform, applyToStylusTip: false);
+            }
+        }
+    }
+
+    public void Redo(StrokeCollection targetStrokes)
+    {
+        foreach (var stroke in Strokes)
+        {
+            if (targetStrokes.Contains(stroke))
+            {
+                stroke.Transform(ForwardTransform, applyToStylusTip: false);
+            }
+        }
+    }
+}
 
 public sealed class NotebookPage : INotifyPropertyChanged
 {
@@ -88,9 +149,9 @@ public sealed class NotebookPage : INotifyPropertyChanged
 
     public StrokeCollection Strokes { get; }
 
-    public Stack<StrokeChange> UndoStack { get; } = new();
+    public Stack<IHistoryAction> UndoStack { get; } = new();
 
-    public Stack<StrokeChange> RedoStack { get; } = new();
+    public Stack<IHistoryAction> RedoStack { get; } = new();
 
     public string? LoadError
     {

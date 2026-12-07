@@ -26,7 +26,8 @@ public partial class MainWindow : Window
         Pen,
         Highlighter,
         StrokeEraser,
-        PointEraser
+        PointEraser,
+        Select
     }
 
     private readonly ObservableCollection<NotebookPage> _pages = [];
@@ -54,6 +55,7 @@ public partial class MainWindow : Window
     private bool _isApplyingHistory;
     private bool _isSwitchingPage;
     private bool _manifestDirty;
+    private StrokeTransformChange? _pendingMoveChange;
 
     public MainWindow()
     {
@@ -142,6 +144,7 @@ public partial class MainWindow : Window
         {
             if (_currentPage is not null)
             {
+                DrawingCanvas.Select(new StrokeCollection());
                 _currentPage.Strokes.StrokesChanged -= Strokes_StrokesChanged;
                 if (_dirtyThumbnailPageIds.Contains(_currentPage.Id))
                 {
@@ -728,6 +731,15 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (_currentTool == ToolMode.Select)
+        {
+            DrawingCanvas.EditingMode = InkCanvasEditingMode.Select;
+            UpdateStatusBar();
+            return;
+        }
+
+        DrawingCanvas.Select(new StrokeCollection());
+
         if (_currentTool == ToolMode.StrokeEraser)
         {
             DrawingCanvas.EditingMode = InkCanvasEditingMode.EraseByStroke;
@@ -838,6 +850,59 @@ public partial class MainWindow : Window
         ApplyDrawingAttributes();
     }
 
+    private void SelectToolButton_Checked(object sender, RoutedEventArgs e)
+    {
+        _currentTool = ToolMode.Select;
+        ApplyDrawingAttributes();
+    }
+
+    private void DrawingCanvas_SelectionMoving(object sender, InkCanvasSelectionEditingEventArgs e)
+    {
+        var dx = e.NewRectangle.X - e.OldRectangle.X;
+        var dy = e.NewRectangle.Y - e.OldRectangle.Y;
+        if (Math.Abs(dx) < 0.01 && Math.Abs(dy) < 0.01)
+        {
+            _pendingMoveChange = null;
+            return;
+        }
+
+        var selected = DrawingCanvas.GetSelectedStrokes().ToList();
+        if (selected.Count == 0)
+        {
+            _pendingMoveChange = null;
+            return;
+        }
+
+        var forward = Matrix.Identity;
+        forward.Translate(dx, dy);
+
+        var inverse = Matrix.Identity;
+        inverse.Translate(-dx, -dy);
+
+        _pendingMoveChange = new StrokeTransformChange(selected, forward, inverse);
+    }
+
+    private void DrawingCanvas_SelectionMoved(object sender, EventArgs e)
+    {
+        if (_currentPage is null || _pendingMoveChange is null)
+        {
+            _pendingMoveChange = null;
+            return;
+        }
+
+        var moveChange = _pendingMoveChange;
+        _pendingMoveChange = null;
+
+        _currentPage.UndoStack.Push(moveChange);
+        _currentPage.RedoStack.Clear();
+        _dirtyPageIds.Add(_currentPage.Id);
+        _dirtyThumbnailPageIds.Add(_currentPage.Id);
+
+        ScheduleAutoSave();
+        UpdateHistoryButtons();
+        UpdateStatusBar();
+    }
+
     private void ColorSwatch_Checked(object sender, RoutedEventArgs e)
     {
         if (sender is not RadioButton { Tag: string hex })
@@ -853,7 +918,7 @@ public partial class MainWindow : Window
         else
         {
             _penColor = selectedColor;
-            if (_currentTool is ToolMode.StrokeEraser or ToolMode.PointEraser)
+            if (_currentTool is ToolMode.StrokeEraser or ToolMode.PointEraser or ToolMode.Select)
             {
                 PenToolButton.IsChecked = true;
                 return;
@@ -886,7 +951,7 @@ public partial class MainWindow : Window
                 break;
         }
 
-        if (_currentTool != ToolMode.StrokeEraser)
+        if (_currentTool is not ToolMode.StrokeEraser and not ToolMode.Select)
         {
             ApplyDrawingAttributes();
         }
@@ -903,26 +968,28 @@ public partial class MainWindow : Window
             return;
         }
 
-        var change = _currentPage.UndoStack.Pop();
+        var action = _currentPage.UndoStack.Pop();
+        DrawingCanvas.Select(new StrokeCollection());
+
         _isApplyingHistory = true;
         try
         {
-            if (change.Added.Count > 0)
-            {
-                DrawingCanvas.Strokes.Remove(change.Added);
-            }
-
-            if (change.Removed.Count > 0)
-            {
-                DrawingCanvas.Strokes.Add(change.Removed);
-            }
+            action.Undo(DrawingCanvas.Strokes);
         }
         finally
         {
             _isApplyingHistory = false;
         }
 
-        _currentPage.RedoStack.Push(change);
+        _currentPage.RedoStack.Push(action);
+
+        if (action is StrokeTransformChange)
+        {
+            _dirtyPageIds.Add(_currentPage.Id);
+            _dirtyThumbnailPageIds.Add(_currentPage.Id);
+            ScheduleAutoSave();
+        }
+
         UpdateHistoryButtons();
         UpdateStatusBar();
     }
@@ -934,26 +1001,28 @@ public partial class MainWindow : Window
             return;
         }
 
-        var change = _currentPage.RedoStack.Pop();
+        var action = _currentPage.RedoStack.Pop();
+        DrawingCanvas.Select(new StrokeCollection());
+
         _isApplyingHistory = true;
         try
         {
-            if (change.Removed.Count > 0)
-            {
-                DrawingCanvas.Strokes.Remove(change.Removed);
-            }
-
-            if (change.Added.Count > 0)
-            {
-                DrawingCanvas.Strokes.Add(change.Added);
-            }
+            action.Redo(DrawingCanvas.Strokes);
         }
         finally
         {
             _isApplyingHistory = false;
         }
 
-        _currentPage.UndoStack.Push(change);
+        _currentPage.UndoStack.Push(action);
+
+        if (action is StrokeTransformChange)
+        {
+            _dirtyPageIds.Add(_currentPage.Id);
+            _dirtyThumbnailPageIds.Add(_currentPage.Id);
+            ScheduleAutoSave();
+        }
+
         UpdateHistoryButtons();
         UpdateStatusBar();
     }
@@ -1020,9 +1089,9 @@ public partial class MainWindow : Window
         }
 
         var width = TopToolbarBorder.ActualWidth;
-        var hideClear = width < 1160;
-        var hidePaper = width < 1060;
-        var hideUndoRedo = width < 920;
+        var hideClear = width < 1210;
+        var hidePaper = width < 1110;
+        var hideUndoRedo = width < 960;
 
         ClearButton.Visibility = hideClear ? Visibility.Collapsed : Visibility.Visible;
         PaperStylePanel.Visibility = hidePaper ? Visibility.Collapsed : Visibility.Visible;
@@ -1306,6 +1375,17 @@ public partial class MainWindow : Window
                     PointEraserToolButton.IsChecked = true;
                     e.Handled = true;
                     return;
+                case Key.L:
+                    SelectToolButton.IsChecked = true;
+                    e.Handled = true;
+                    return;
+                case Key.Escape:
+                    if (DrawingCanvas.GetSelectedStrokes().Count > 0)
+                    {
+                        DrawingCanvas.Select(new StrokeCollection());
+                        e.Handled = true;
+                    }
+                    return;
                 case Key.F2:
                     if (_currentPage is not null)
                     {
@@ -1344,6 +1424,7 @@ public partial class MainWindow : Window
                 ToolMode.Highlighter => "Đánh dấu",
                 ToolMode.StrokeEraser => "Tẩy nét",
                 ToolMode.PointEraser => "Tẩy điểm",
+                ToolMode.Select => "Chọn vùng",
                 _ => "Bút"
             };
 

@@ -83,6 +83,12 @@
                                  ToolTip="Tẩy điểm (D)"
                                  Style="{StaticResource ToolToggleButtonStyle}"
                                  Checked="PointEraserToolButton_Checked" />
+                    <RadioButton x:Name="SelectToolButton"
+                                 GroupName="Tools"
+                                 Content="Chọn"
+                                 ToolTip="Chọn vùng (lasso) và kéo di chuyển nét (L)"
+                                 Style="{StaticResource ToolToggleButtonStyle}"
+                                 Checked="SelectToolButton_Checked" />
 
                     <Border Width="1" Height="22" Background="#DCE2EA" Margin="8,0" />
 
@@ -134,7 +140,7 @@
                                FontSize="12.5"
                                Margin="0,0,6,0" />
                     <Slider x:Name="SizeSlider"
-                            Width="82"
+                            Width="74"
                             Minimum="1"
                             Maximum="36"
                             Value="3"
@@ -517,10 +523,14 @@
                            Background="#FFFDF9"
                            EditingMode="Ink"
                            EditingModeInverted="EraseByStroke"
+                           MoveEnabled="True"
+                           ResizeEnabled="False"
                            UseCustomCursor="False"
                            StylusDown="DrawingCanvas_StylusEvent"
                            StylusMove="DrawingCanvas_StylusEvent"
-                           StrokeCollected="DrawingCanvas_StrokeCollected">
+                           StrokeCollected="DrawingCanvas_StrokeCollected"
+                           SelectionMoving="DrawingCanvas_SelectionMoving"
+                           SelectionMoved="DrawingCanvas_SelectionMoved">
                     <InkCanvas.DefaultDrawingAttributes>
                         <ink:DrawingAttributes Color="#1F242D"
                                                Width="3"

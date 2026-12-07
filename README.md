@@ -6,7 +6,7 @@
 - **Sổ nhiều trang**: tạo trang mới, đổi tên/xóa trang trong menu `⋯` của từng trang, chuyển qua lại giữa các trang và **thu gọn cột Sổ trang (`F9`)** khi cần thêm không gian viết; mỗi trang giữ nét vẽ, **kiểu giấy riêng (`Trơn`, `Kẻ dòng`, `Ô ly`)** và lịch sử `Undo`/`Redo` độc lập trên canvas cố định **1200 × 840 px**.
 - **Thu phóng linh hoạt**: mở mặc định ở chế độ **Vừa trang** (không bị thừa thanh cuộn), hỗ trợ **100%**, thanh trượt zoom **25% – 250%** và `Ctrl + cuộn chuột`, vẫn giữ nguyên tọa độ nét vẽ gốc và khổ xuất ảnh 1200 × 840 px.
 - **Hỗ trợ chuột và bút cảm ứng**: bật lực nhấn (`IgnorePressure = false`), làm mịn nét (`FitToCurve`), tự chuyển sang tẩy nét khi lật đầu tẩy của bút, và hiển thị trạng thái lực nhấn trực tiếp trên thanh trạng thái.
-- **Công cụ vẽ & tẩy**: **Bút**, **Đánh dấu**, **Tẩy nét**, **Tẩy điểm** (chỉnh được cỡ tẩy), chọn màu, cỡ nét và **Xóa toàn bộ nét**.
+- **Công cụ vẽ, tẩy & chọn vùng**: **Bút**, **Đánh dấu**, **Tẩy nét**, **Tẩy điểm** (chỉnh được cỡ tẩy), **Chọn vùng (`L`)** (khoanh lasso, kéo di chuyển nét và hoàn tác một bước), chọn màu, cỡ nét và **Xóa toàn bộ nét**.
 - **Tự lưu cục bộ**: lưu cấu trúc sổ (kèm kiểu giấy từng trang) tại `%LocalAppData%\DcInk\notebook.json` và nét vẽ từng trang (`.isf`) trong `%LocalAppData%\DcInk\pages\`, tự động khôi phục đúng trang đang mở và toàn bộ nét vẽ khi mở lại `DcInk.exe`.
 - **Xuất PNG & PDF offline**: xuất trang hiện tại ra **PNG** hoặc xuất toàn bộ sổ ra **PDF nhiều trang** kèm đúng nền giấy (`Trơn` / `Kẻ dòng` / `Ô ly`) của từng trang (render 192 DPI, không cần thư viện ngoài).
 
@@ -33,6 +33,8 @@ dotnet run
 | `M` | Đánh dấu |
 | `E` | Tẩy nét |
 | `D` | Tẩy điểm |
+| `L` | Chọn vùng (lasso) & di chuyển nét |
+| `Esc` | Bỏ vùng chọn |
 | `Ctrl + Z` | Hoàn tác (trên trang hiện tại) |
 | `Ctrl + Shift + Z` hoặc `Ctrl + Y` | Làm lại (trên trang hiện tại) |
 | `Ctrl + N` | Tạo trang mới |
