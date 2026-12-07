@@ -27,7 +27,12 @@ public partial class MainWindow : Window
 
     private readonly ObservableCollection<NotebookPage> _pages = [];
     private readonly HashSet<string> _dirtyPageIds = [];
+    private readonly List<string> _pendingLoadErrors = [];
     private readonly DispatcherTimer _autoSaveTimer;
+
+    private static readonly SolidColorBrush SaveOkBrush = new((Color)ColorConverter.ConvertFromString("#16A34A"));
+    private static readonly SolidColorBrush SaveWarnBrush = new((Color)ColorConverter.ConvertFromString("#D97706"));
+    private static readonly SolidColorBrush SaveErrorBrush = new((Color)ColorConverter.ConvertFromString("#DC2626"));
 
     private NotebookPage? _currentPage;
     private ToolMode _currentTool = ToolMode.Pen;
@@ -56,6 +61,26 @@ public partial class MainWindow : Window
         ApplyDrawingAttributes();
         UpdateStylusDeviceStatus();
         UpdateStatusBar();
+
+        Loaded += MainWindow_Loaded;
+    }
+
+    private void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (_pendingLoadErrors.Count == 0)
+        {
+            return;
+        }
+
+        var details = string.Join("\n• ", _pendingLoadErrors);
+        _pendingLoadErrors.Clear();
+
+        MessageBox.Show(
+            this,
+            $"Một số dữ liệu nét vẽ không đọc được và không được xem là trang trống:\n\n• {details}\n\nFile gốc trên đĩa vẫn được giữ nguyên cho đến khi bạn vẽ mới lên trang đó.",
+            "Cảnh báo đọc dữ liệu",
+            MessageBoxButton.OK,
+            MessageBoxImage.Warning);
     }
 
     private void LoadNotebook()
@@ -70,10 +95,26 @@ public partial class MainWindow : Window
         var activePage = _pages.FirstOrDefault(p => p.Id == state.ActivePageId) ?? _pages[0];
         SwitchToPage(activePage, markManifestDirty: false);
 
+        if (state.LoadErrors.Count > 0)
+        {
+            _pendingLoadErrors.AddRange(state.LoadErrors);
+            SetSaveStatus($"Lỗi đọc {state.LoadErrors.Count} mục", SaveErrorBrush);
+            return;
+        }
+
         var totalStrokes = _pages.Sum(p => p.StrokeCount);
-        SaveStatusText.Text = totalStrokes > 0
-            ? $"Đã mở {_pages.Count} trang ({totalStrokes} nét)"
-            : "Tự lưu bật";
+        SetSaveStatus(
+            totalStrokes > 0 ? $"Đã mở {_pages.Count} trang ({totalStrokes} nét)" : "Tự lưu bật",
+            SaveOkBrush);
+    }
+
+    private void SetSaveStatus(string text, Brush brush)
+    {
+        if (SaveStatusText is not null)
+        {
+            SaveStatusText.Text = text;
+            SaveStatusText.Foreground = brush;
+        }
     }
 
     private void SwitchToPage(NotebookPage targetPage, bool markManifestDirty = true)
@@ -120,10 +161,7 @@ public partial class MainWindow : Window
 
     private void ScheduleAutoSave()
     {
-        if (SaveStatusText is not null)
-        {
-            SaveStatusText.Text = "Đang tự lưu...";
-        }
+        SetSaveStatus("Đang tự lưu...", SaveWarnBrush);
 
         _autoSaveTimer.Stop();
         _autoSaveTimer.Start();
@@ -132,14 +170,15 @@ public partial class MainWindow : Window
     private void AutoSaveTimer_Tick(object? sender, EventArgs e)
     {
         _autoSaveTimer.Stop();
-        FlushAutoSave();
+        TryFlushAutoSave(out _);
     }
 
-    private void FlushAutoSave()
+    private bool TryFlushAutoSave(out string? errorMessage)
     {
+        errorMessage = null;
         if (_dirtyPageIds.Count == 0 && !_manifestDirty)
         {
-            return;
+            return true;
         }
 
         try
@@ -150,10 +189,11 @@ public partial class MainWindow : Window
                 if (page is not null)
                 {
                     NotebookStorage.SavePageStrokes(page);
+                    page.ClearLoadError();
                 }
-            }
 
-            _dirtyPageIds.Clear();
+                _dirtyPageIds.Remove(pageId);
+            }
 
             if (_manifestDirty && _currentPage is not null)
             {
@@ -161,24 +201,68 @@ public partial class MainWindow : Window
                 _manifestDirty = false;
             }
 
-            if (SaveStatusText is not null)
-            {
-                SaveStatusText.Text = $"Đã tự lưu · {DateTime.Now:HH:mm:ss}";
-            }
+            SetSaveStatus($"Đã tự lưu · {DateTime.Now:HH:mm:ss}", SaveOkBrush);
+            return true;
         }
-        catch
+        catch (Exception ex)
         {
-            if (SaveStatusText is not null)
-            {
-                SaveStatusText.Text = "Lỗi tự lưu";
-            }
+            errorMessage = ex.Message;
+            SetSaveStatus("Lỗi tự lưu · bấm để thử lại", SaveErrorBrush);
+            return false;
+        }
+    }
+
+    private void SaveStatusText_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_dirtyPageIds.Count == 0 && !_manifestDirty)
+        {
+            return;
+        }
+
+        _autoSaveTimer.Stop();
+        if (!TryFlushAutoSave(out var error))
+        {
+            MessageBox.Show(
+                this,
+                $"Không thể lưu dữ liệu: {error}",
+                "Lỗi tự lưu",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
         }
     }
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
         _autoSaveTimer.Stop();
-        FlushAutoSave();
+
+        while (_dirtyPageIds.Count > 0 || _manifestDirty)
+        {
+            if (TryFlushAutoSave(out var error))
+            {
+                break;
+            }
+
+            var choice = MessageBox.Show(
+                this,
+                $"Không thể tự lưu dữ liệu trước khi đóng ứng dụng:\n{error}\n\n• Chọn 'Yes' để thử lưu lại ngay.\n• Chọn 'Cancel' để ở lại ứng dụng.\n• Chọn 'No' để thoát và bỏ các thay đổi chưa lưu.",
+                "Tự lưu thất bại",
+                MessageBoxButton.YesNoCancel,
+                MessageBoxImage.Warning,
+                MessageBoxResult.Cancel);
+
+            if (choice == MessageBoxResult.Yes)
+            {
+                continue;
+            }
+
+            if (choice == MessageBoxResult.Cancel)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            break;
+        }
     }
 
     private void Strokes_StrokesChanged(object sender, StrokeCollectionChangedEventArgs e)
@@ -291,17 +375,36 @@ public partial class MainWindow : Window
 
         var removedPage = _currentPage;
         var index = _pages.IndexOf(removedPage);
+        var remainingPages = _pages.Where(p => !ReferenceEquals(p, removedPage)).ToList();
+        var nextPage = remainingPages[Math.Min(index, remainingPages.Count - 1)];
+
+        // Save updated page manifest BEFORE deleting the old stroke file.
+        _autoSaveTimer.Stop();
+        try
+        {
+            NotebookStorage.SaveManifest(remainingPages, nextPage.Id);
+        }
+        catch (Exception ex)
+        {
+            SetSaveStatus("Lỗi lưu danh sách trang", SaveErrorBrush);
+            MessageBox.Show(
+                this,
+                $"Không thể lưu danh sách trang mới nên chưa xóa trang \"{removedPage.Title}\":\n{ex.Message}",
+                "Lỗi xóa trang",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            return;
+        }
 
         removedPage.Strokes.StrokesChanged -= Strokes_StrokesChanged;
         _pages.Remove(removedPage);
         _dirtyPageIds.Remove(removedPage.Id);
-        NotebookStorage.DeletePageFile(removedPage.Id);
+        _manifestDirty = false;
 
-        var nextIndex = Math.Min(index, _pages.Count - 1);
         _currentPage = null;
-        _manifestDirty = true;
-        SwitchToPage(_pages[nextIndex], markManifestDirty: true);
-        FlushAutoSave();
+        SwitchToPage(nextPage, markManifestDirty: false);
+        NotebookStorage.DeletePageFile(removedPage.Id);
+        SetSaveStatus($"Đã xóa trang · {DateTime.Now:HH:mm:ss}", SaveOkBrush);
     }
 
     private void NavigateRelativePage(int offset)

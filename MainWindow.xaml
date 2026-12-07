@@ -167,6 +167,9 @@
                                Text="Tự lưu bật"
                                Foreground="#16A34A"
                                FontSize="12"
+                               Cursor="Hand"
+                               ToolTip="Bấm để thử lưu lại nếu có thay đổi chưa lưu"
+                               MouseLeftButtonUp="SaveStatusText_MouseLeftButtonUp"
                                Margin="0,0,16,0" />
                     <TextBlock x:Name="StrokeCountText"
                                Text="0 nét"
@@ -277,8 +280,19 @@
                                            TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{Binding StrokeCountLabel}"
                                            FontSize="11.5"
-                                           Foreground="#64748B"
-                                           Margin="0,2,0,0" />
+                                           Margin="0,2,0,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="#64748B" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasLoadError}" Value="True">
+                                                    <Setter Property="Foreground" Value="#DC2626" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </StackPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>

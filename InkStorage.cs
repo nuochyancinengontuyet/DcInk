@@ -3,6 +3,11 @@ using System.Windows.Ink;
 
 namespace DcInk;
 
+public sealed record InkLoadResult(StrokeCollection Strokes, string? ErrorMessage)
+{
+    public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
+}
+
 public static class InkStorage
 {
     public static string DefaultAutoSavePath =>
@@ -29,12 +34,12 @@ public static class InkStorage
         File.Move(tempPath, targetPath, overwrite: true);
     }
 
-    public static StrokeCollection Load(string? path = null)
+    public static InkLoadResult LoadWithStatus(string? path = null)
     {
         var targetPath = path ?? DefaultAutoSavePath;
         if (!File.Exists(targetPath))
         {
-            return new StrokeCollection();
+            return new InkLoadResult(new StrokeCollection(), null);
         }
 
         try
@@ -42,14 +47,20 @@ public static class InkStorage
             using var stream = File.OpenRead(targetPath);
             if (stream.Length == 0)
             {
-                return new StrokeCollection();
+                return new InkLoadResult(
+                    new StrokeCollection(),
+                    $"File nét vẽ bị rỗng hoặc hỏng ({Path.GetFileName(targetPath)}).");
             }
 
-            return new StrokeCollection(stream);
+            return new InkLoadResult(new StrokeCollection(stream), null);
         }
-        catch
+        catch (Exception ex)
         {
-            return new StrokeCollection();
+            return new InkLoadResult(
+                new StrokeCollection(),
+                $"Không thể đọc file nét vẽ ({Path.GetFileName(targetPath)}): {ex.Message}");
         }
     }
+
+    public static StrokeCollection Load(string? path = null) => LoadWithStatus(path).Strokes;
 }

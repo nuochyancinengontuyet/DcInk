@@ -10,13 +10,15 @@ public sealed class NotebookPage : INotifyPropertyChanged
 {
     private string _title;
     private int _strokeCount;
+    private string? _loadError;
 
-    public NotebookPage(string id, string title, StrokeCollection? strokes = null)
+    public NotebookPage(string id, string title, StrokeCollection? strokes = null, string? loadError = null)
     {
         Id = id;
         _title = title;
         Strokes = strokes ?? new StrokeCollection();
         _strokeCount = Strokes.Count;
+        _loadError = loadError;
     }
 
     public string Id { get; }
@@ -40,6 +42,23 @@ public sealed class NotebookPage : INotifyPropertyChanged
 
     public Stack<StrokeChange> RedoStack { get; } = new();
 
+    public string? LoadError
+    {
+        get => _loadError;
+        private set
+        {
+            if (_loadError != value)
+            {
+                _loadError = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasLoadError));
+                OnPropertyChanged(nameof(StrokeCountLabel));
+            }
+        }
+    }
+
+    public bool HasLoadError => !string.IsNullOrEmpty(_loadError);
+
     public int StrokeCount
     {
         get => _strokeCount;
@@ -54,11 +73,21 @@ public sealed class NotebookPage : INotifyPropertyChanged
         }
     }
 
-    public string StrokeCountLabel => $"{StrokeCount} nét";
+    public string StrokeCountLabel => HasLoadError ? "Lỗi đọc nét" : $"{StrokeCount} nét";
 
     public void RefreshStrokeCount()
     {
+        if (HasLoadError && Strokes.Count > 0)
+        {
+            LoadError = null;
+        }
+
         StrokeCount = Strokes.Count;
+    }
+
+    public void ClearLoadError()
+    {
+        LoadError = null;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

@@ -4,7 +4,10 @@ using System.Windows.Ink;
 
 namespace DcInk;
 
-public sealed record NotebookState(List<NotebookPage> Pages, string ActivePageId);
+public sealed record NotebookState(
+    List<NotebookPage> Pages,
+    string ActivePageId,
+    List<string> LoadErrors);
 
 public static class NotebookStorage
 {
@@ -35,6 +38,7 @@ public static class NotebookStorage
         var root = dataDirectory ?? DefaultDataDirectory;
         var manifestPath = Path.Combine(root, "notebook.json");
         var pagesDir = Path.Combine(root, "pages");
+        var loadErrors = new List<string>();
 
         if (File.Exists(manifestPath))
         {
@@ -54,8 +58,13 @@ public static class NotebookStorage
 
                         var title = string.IsNullOrWhiteSpace(entry.Title) ? "Trang mới" : entry.Title.Trim();
                         var pagePath = Path.Combine(pagesDir, $"{entry.Id}.isf");
-                        var strokes = InkStorage.Load(pagePath);
-                        pages.Add(new NotebookPage(entry.Id, title, strokes));
+                        var result = InkStorage.LoadWithStatus(pagePath);
+                        if (result.HasError)
+                        {
+                            loadErrors.Add($"Trang \"{title}\": {result.ErrorMessage}");
+                        }
+
+                        pages.Add(new NotebookPage(entry.Id, title, result.Strokes, result.ErrorMessage));
                     }
 
                     if (pages.Count > 0)
@@ -63,24 +72,41 @@ public static class NotebookStorage
                         var activeId = pages.Any(p => p.Id == manifest.ActivePageId)
                             ? manifest.ActivePageId
                             : pages[0].Id;
-                        return new NotebookState(pages, activeId);
+                        return new NotebookState(pages, activeId, loadErrors);
                     }
                 }
+                else
+                {
+                    loadErrors.Add("File danh sách trang (notebook.json) rỗng hoặc không hợp lệ.");
+                }
             }
-            catch
+            catch (Exception ex)
             {
-                // Fall back to legacy autosave or fresh notebook if manifest is corrupted.
+                loadErrors.Add($"Không thể đọc file danh sách trang (notebook.json): {ex.Message}");
             }
         }
 
         // Migrate legacy single-page autosave.isf if present
         var legacyPath = Path.Combine(root, "autosave.isf");
-        var initialStrokes = File.Exists(legacyPath)
-            ? InkStorage.Load(legacyPath)
-            : new StrokeCollection();
+        StrokeCollection initialStrokes;
+        string? legacyError = null;
+        if (File.Exists(legacyPath))
+        {
+            var legacyResult = InkStorage.LoadWithStatus(legacyPath);
+            initialStrokes = legacyResult.Strokes;
+            if (legacyResult.HasError)
+            {
+                legacyError = legacyResult.ErrorMessage;
+                loadErrors.Add($"Trang 1 (dữ liệu cũ): {legacyResult.ErrorMessage}");
+            }
+        }
+        else
+        {
+            initialStrokes = new StrokeCollection();
+        }
 
-        var firstPage = new NotebookPage(CreatePageId(), "Trang 1", initialStrokes);
-        return new NotebookState([firstPage], firstPage.Id);
+        var firstPage = new NotebookPage(CreatePageId(), "Trang 1", initialStrokes, legacyError);
+        return new NotebookState([firstPage], firstPage.Id, loadErrors);
     }
 
     public static void SaveAll(IEnumerable<NotebookPage> pages, string activePageId, string? dataDirectory = null)
@@ -141,7 +167,7 @@ public static class NotebookStorage
             }
             catch
             {
-                // Ignore best-effort cleanup failure.
+                // Ignore best-effort cleanup failure after manifest has already been updated.
             }
         }
     }
