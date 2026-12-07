@@ -42,5 +42,5 @@ dotnet run
 | `Ctrl + 1` | Thu phóng 100% |
 | `Ctrl + (+ / -)` hoặc `Ctrl + cuộn chuột` | Phóng to / thu nhỏ |
 | `Ctrl + PageUp` / `Ctrl + PageDown` | Chuyển trang trước / sau |
-| `Ctrl + S` | Xuất trang hiện tại ra PNG |
+| `Ctrl + S` | Lưu ngay sổ ghi chú |
 | `Ctrl + P` | Xuất toàn bộ sổ ra PDF |

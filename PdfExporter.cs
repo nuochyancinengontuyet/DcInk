@@ -36,6 +36,32 @@ public static class PdfExporter
         return bitmap;
     }
 
+    public static ImageSource RenderThumbnail(
+        StrokeCollection strokes,
+        PaperStyle paperStyle,
+        int pageWidth,
+        int pageHeight,
+        int thumbWidth = 112,
+        int thumbHeight = 78)
+    {
+        var scaleX = (double)thumbWidth / pageWidth;
+        var scaleY = (double)thumbHeight / pageHeight;
+
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.PushTransform(new ScaleTransform(scaleX, scaleY));
+            PaperRenderer.DrawPaper(dc, pageWidth, pageHeight, paperStyle);
+            strokes.Draw(dc);
+            dc.Pop();
+        }
+
+        var bitmap = new RenderTargetBitmap(thumbWidth, thumbHeight, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
     public static void ExportNotebook(
         IReadOnlyList<NotebookPage> pages,
         string outputPath,

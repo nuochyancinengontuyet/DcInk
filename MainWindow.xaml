@@ -3,32 +3,34 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ink="clr-namespace:System.Windows.Ink;assembly=PresentationCore"
         Title="DcInk"
-        Width="1440"
-        Height="880"
-        MinWidth="960"
-        MinHeight="580"
+        Width="1280"
+        Height="760"
+        MinWidth="760"
+        MinHeight="520"
         WindowStartupLocation="CenterScreen"
         Background="#E6EBF2"
         PreviewKeyDown="Window_PreviewKeyDown"
         Closing="Window_Closing">
     <DockPanel>
         <!-- Top Toolbar -->
-        <Border DockPanel.Dock="Top"
+        <Border x:Name="TopToolbarBorder"
+                DockPanel.Dock="Top"
                 Background="#FFFFFF"
                 BorderBrush="#DCE2EA"
                 BorderThickness="0,0,0,1"
-                Padding="12,8">
+                Padding="10,7"
+                SizeChanged="TopToolbar_SizeChanged">
             <DockPanel LastChildFill="False">
                 <!-- Tool Selection -->
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
                     <ToggleButton x:Name="SidebarToggleButton"
-                                  Content="☰ Sổ trang"
+                                  Content="☰"
                                   IsChecked="True"
                                   ToolTip="Ẩn/hiện cột Sổ trang (F9)"
-                                  Padding="10,5"
-                                  Margin="0,0,6,0"
+                                  Padding="9,5"
+                                  Margin="0,0,4,0"
                                   Cursor="Hand"
-                                  FontSize="13"
+                                  FontSize="13.5"
                                   Checked="SidebarToggleButton_Changed"
                                   Unchecked="SidebarToggleButton_Changed">
                         <ToggleButton.Template>
@@ -54,31 +56,35 @@
                         </ToggleButton.Template>
                     </ToggleButton>
 
-                    <Border Width="1" Height="22" Background="#DCE2EA" Margin="4,0,8,0" />
+                    <Border Width="1" Height="22" Background="#DCE2EA" Margin="4,0,6,0" />
 
                     <RadioButton x:Name="PenToolButton"
                                  GroupName="Tools"
-                                 Content="Bút (B)"
+                                 Content="Bút"
+                                 ToolTip="Bút (B)"
                                  IsChecked="True"
                                  Style="{StaticResource ToolToggleButtonStyle}"
                                  Checked="PenToolButton_Checked" />
                     <RadioButton x:Name="HighlighterToolButton"
                                  GroupName="Tools"
-                                 Content="Đánh dấu (M)"
+                                 Content="Đánh dấu"
+                                 ToolTip="Đánh dấu (M)"
                                  Style="{StaticResource ToolToggleButtonStyle}"
                                  Checked="HighlighterToolButton_Checked" />
                     <RadioButton x:Name="StrokeEraserToolButton"
                                  GroupName="Tools"
-                                 Content="Tẩy nét (E)"
+                                 Content="Tẩy nét"
+                                 ToolTip="Tẩy nét (E)"
                                  Style="{StaticResource ToolToggleButtonStyle}"
                                  Checked="StrokeEraserToolButton_Checked" />
                     <RadioButton x:Name="PointEraserToolButton"
                                  GroupName="Tools"
-                                 Content="Tẩy điểm (D)"
+                                 Content="Tẩy điểm"
+                                 ToolTip="Tẩy điểm (D)"
                                  Style="{StaticResource ToolToggleButtonStyle}"
                                  Checked="PointEraserToolButton_Checked" />
 
-                    <Border Width="1" Height="22" Background="#DCE2EA" Margin="10,0" />
+                    <Border Width="1" Height="22" Background="#DCE2EA" Margin="8,0" />
 
                     <!-- Colors -->
                     <RadioButton x:Name="BlackColorButton"
@@ -118,17 +124,17 @@
                                  Style="{StaticResource ColorSwatchStyle}"
                                  Checked="ColorSwatch_Checked" />
 
-                    <Border Width="1" Height="22" Background="#DCE2EA" Margin="10,0" />
+                    <Border Width="1" Height="22" Background="#DCE2EA" Margin="8,0" />
 
                     <!-- Stroke / Eraser Size -->
                     <TextBlock x:Name="SizeLabelText"
-                               Text="Cỡ nét"
+                               Text="Cỡ"
                                VerticalAlignment="Center"
                                Foreground="#475569"
                                FontSize="12.5"
-                               Margin="0,0,8,0" />
+                               Margin="0,0,6,0" />
                     <Slider x:Name="SizeSlider"
-                            Width="105"
+                            Width="82"
                             Minimum="1"
                             Maximum="36"
                             Value="3"
@@ -138,31 +144,32 @@
                             ValueChanged="SizeSlider_ValueChanged" />
                     <TextBlock x:Name="SizeValueText"
                                Text="3 px"
-                               Width="40"
+                               Width="36"
                                TextAlignment="Right"
                                VerticalAlignment="Center"
                                Foreground="#1F242D"
                                FontSize="12.5"
-                               Margin="4,0,0,0" />
+                               Margin="3,0,0,0" />
 
-                    <Border Width="1" Height="22" Background="#DCE2EA" Margin="10,0" />
-
-                    <!-- Paper Style -->
-                    <TextBlock Text="Giấy"
-                               VerticalAlignment="Center"
-                               Foreground="#475569"
-                               FontSize="12.5"
-                               Margin="0,0,6,0" />
-                    <ComboBox x:Name="PaperStyleComboBox"
-                              Width="92"
-                              SelectedIndex="0"
-                              VerticalAlignment="Center"
-                              FontSize="12.5"
-                              SelectionChanged="PaperStyleComboBox_SelectionChanged">
-                        <ComboBoxItem Content="Trơn" Tag="Plain" />
-                        <ComboBoxItem Content="Kẻ dòng" Tag="Ruled" />
-                        <ComboBoxItem Content="Ô ly" Tag="Grid" />
-                    </ComboBox>
+                    <!-- Paper Style (auto-overflows into ⋯ when window is narrow) -->
+                    <StackPanel x:Name="PaperStylePanel" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Width="1" Height="22" Background="#DCE2EA" Margin="8,0" />
+                        <TextBlock Text="Giấy"
+                                   VerticalAlignment="Center"
+                                   Foreground="#475569"
+                                   FontSize="12.5"
+                                   Margin="0,0,5,0" />
+                        <ComboBox x:Name="PaperStyleComboBox"
+                                  Width="88"
+                                  SelectedIndex="0"
+                                  VerticalAlignment="Center"
+                                  FontSize="12.5"
+                                  SelectionChanged="PaperStyleComboBox_SelectionChanged">
+                            <ComboBoxItem Content="Trơn" Tag="Plain" />
+                            <ComboBoxItem Content="Kẻ dòng" Tag="Ruled" />
+                            <ComboBoxItem Content="Ô ly" Tag="Grid" />
+                        </ComboBox>
+                    </StackPanel>
                 </StackPanel>
 
                 <!-- Right Actions -->
@@ -184,17 +191,61 @@
                             ToolTip="Xóa toàn bộ nét trên trang hiện tại (có thể Hoàn tác)"
                             Style="{StaticResource ToolbarButtonStyle}"
                             Click="ClearButton_Click" />
-                    <Border Width="1" Height="22" Background="#DCE2EA" Margin="8,0" />
-                    <Button x:Name="ExportPngButton"
-                            Content="Xuất PNG"
-                            ToolTip="Xuất trang hiện tại ra PNG (Ctrl+S)"
+                    <Border x:Name="ActionsDivider" Width="1" Height="22" Background="#DCE2EA" Margin="6,0" />
+                    <Button x:Name="ExportMenuButton"
+                            Content="Xuất ▾"
+                            ToolTip="Xuất PNG hoặc PDF"
                             Style="{StaticResource ToolbarButtonStyle}"
-                            Click="ExportPngButton_Click" />
-                    <Button x:Name="ExportPdfButton"
-                            Content="Xuất PDF"
-                            ToolTip="Xuất toàn bộ sổ ra PDF nhiều trang (Ctrl+P)"
+                            Click="ExportMenuButton_Click">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Trang hiện tại → PNG"
+                                          Click="ExportPngButton_Click" />
+                                <MenuItem Header="Toàn bộ sổ → PDF"
+                                          InputGestureText="Ctrl+P"
+                                          Click="ExportPdfButton_Click" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                    <Button x:Name="ToolbarOverflowButton"
+                            Content="⋯"
+                            ToolTip="Thêm thao tác"
+                            Visibility="Collapsed"
+                            FontSize="15"
+                            FontWeight="Bold"
+                            Padding="8,3"
                             Style="{StaticResource ToolbarButtonStyle}"
-                            Click="ExportPdfButton_Click" />
+                            Click="ToolbarOverflowButton_Click">
+                        <Button.ContextMenu>
+                            <ContextMenu x:Name="ToolbarOverflowMenu">
+                                <MenuItem Header="Lưu ngay"
+                                          InputGestureText="Ctrl+S"
+                                          Click="SaveNowMenu_Click" />
+                                <MenuItem x:Name="OverflowUndoMenuItem"
+                                          Header="Hoàn tác"
+                                          InputGestureText="Ctrl+Z"
+                                          Visibility="Collapsed"
+                                          Click="UndoButton_Click" />
+                                <MenuItem x:Name="OverflowRedoMenuItem"
+                                          Header="Làm lại"
+                                          InputGestureText="Ctrl+Shift+Z"
+                                          Visibility="Collapsed"
+                                          Click="RedoButton_Click" />
+                                <MenuItem x:Name="OverflowPaperMenuItem"
+                                          Header="Kiểu giấy"
+                                          Visibility="Collapsed">
+                                    <MenuItem Header="Trơn" Tag="Plain" Click="OverflowPaperStyle_Click" />
+                                    <MenuItem Header="Kẻ dòng" Tag="Ruled" Click="OverflowPaperStyle_Click" />
+                                    <MenuItem Header="Ô ly" Tag="Grid" Click="OverflowPaperStyle_Click" />
+                                </MenuItem>
+                                <Separator x:Name="OverflowClearSeparator" Visibility="Collapsed" />
+                                <MenuItem x:Name="OverflowClearMenuItem"
+                                          Header="Xóa toàn bộ nét"
+                                          Visibility="Collapsed"
+                                          Click="ClearButton_Click" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -276,7 +327,7 @@
         <!-- Left Notebook Pages Sidebar -->
         <Border x:Name="PageSidebarBorder"
                 DockPanel.Dock="Left"
-                Width="232"
+                Width="252"
                 Background="#F8FAFC"
                 BorderBrush="#DCE2EA"
                 BorderThickness="0,0,1,0">
@@ -380,6 +431,21 @@
                                         </ContextMenu>
                                     </Button.ContextMenu>
                                 </Button>
+
+                                <Border DockPanel.Dock="Left"
+                                        Width="56"
+                                        Height="40"
+                                        Margin="0,0,9,0"
+                                        CornerRadius="4"
+                                        BorderBrush="#CBD5E1"
+                                        BorderThickness="1"
+                                        Background="#FFFDF9"
+                                        ClipToBounds="True"
+                                        VerticalAlignment="Center">
+                                    <Image Source="{Binding Thumbnail}"
+                                           Stretch="Uniform"
+                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                </Border>
 
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Title}"

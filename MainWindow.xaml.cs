@@ -31,6 +31,7 @@ public partial class MainWindow : Window
 
     private readonly ObservableCollection<NotebookPage> _pages = [];
     private readonly HashSet<string> _dirtyPageIds = [];
+    private readonly HashSet<string> _dirtyThumbnailPageIds = [];
     private readonly List<string> _pendingLoadErrors = [];
     private readonly DispatcherTimer _autoSaveTimer;
 
@@ -100,6 +101,7 @@ public partial class MainWindow : Window
         _pages.Clear();
         foreach (var page in state.Pages)
         {
+            RefreshPageThumbnail(page);
             _pages.Add(page);
         }
 
@@ -141,6 +143,10 @@ public partial class MainWindow : Window
             if (_currentPage is not null)
             {
                 _currentPage.Strokes.StrokesChanged -= Strokes_StrokesChanged;
+                if (_dirtyThumbnailPageIds.Contains(_currentPage.Id))
+                {
+                    RefreshPageThumbnail(_currentPage);
+                }
             }
 
             _currentPage = targetPage;
@@ -209,14 +215,61 @@ public partial class MainWindow : Window
         }
 
         if (PaperStyleComboBox.SelectedItem is ComboBoxItem { Tag: string tag } &&
-            Enum.TryParse<PaperStyle>(tag, ignoreCase: true, out var style) &&
-            _currentPage.PaperStyle != style)
+            Enum.TryParse<PaperStyle>(tag, ignoreCase: true, out var style))
         {
-            _currentPage.PaperStyle = style;
-            DrawingCanvas.Background = PaperRenderer.CreatePaperBrush(PageWidth, PageHeight, style);
-            _manifestDirty = true;
-            ScheduleAutoSave();
-            UpdateStatusBar();
+            SetCurrentPagePaperStyle(style);
+        }
+    }
+
+    private void OverflowPaperStyle_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Tag: string tag } &&
+            Enum.TryParse<PaperStyle>(tag, ignoreCase: true, out var style))
+        {
+            SetCurrentPagePaperStyle(style);
+            ApplyCurrentPagePaper();
+        }
+    }
+
+    private void SetCurrentPagePaperStyle(PaperStyle style)
+    {
+        if (_currentPage is null || _currentPage.PaperStyle == style)
+        {
+            return;
+        }
+
+        _currentPage.PaperStyle = style;
+        DrawingCanvas.Background = PaperRenderer.CreatePaperBrush(PageWidth, PageHeight, style);
+        RefreshPageThumbnail(_currentPage);
+        _manifestDirty = true;
+        ScheduleAutoSave();
+        UpdateStatusBar();
+    }
+
+    private void RefreshPageThumbnail(NotebookPage page)
+    {
+        page.Thumbnail = PdfExporter.RenderThumbnail(page.Strokes, page.PaperStyle, PageWidth, PageHeight);
+        _dirtyThumbnailPageIds.Remove(page.Id);
+    }
+
+    private void RefreshDirtyThumbnails()
+    {
+        if (_dirtyThumbnailPageIds.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var pageId in _dirtyThumbnailPageIds.ToList())
+        {
+            var page = _pages.FirstOrDefault(p => p.Id == pageId);
+            if (page is not null)
+            {
+                RefreshPageThumbnail(page);
+            }
+            else
+            {
+                _dirtyThumbnailPageIds.Remove(pageId);
+            }
         }
     }
 
@@ -231,6 +284,7 @@ public partial class MainWindow : Window
     private void AutoSaveTimer_Tick(object? sender, EventArgs e)
     {
         _autoSaveTimer.Stop();
+        RefreshDirtyThumbnails();
         TryFlushAutoSave(out _);
     }
 
@@ -280,18 +334,35 @@ public partial class MainWindow : Window
 
     private void SaveStatusText_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (_dirtyPageIds.Count == 0 && !_manifestDirty)
+        SaveNotebookNow();
+    }
+
+    private void SaveNowMenu_Click(object sender, RoutedEventArgs e)
+    {
+        SaveNotebookNow();
+    }
+
+    private void SaveNotebookNow()
+    {
+        _autoSaveTimer.Stop();
+        RefreshDirtyThumbnails();
+
+        if (_dirtyPageIds.Count == 0 && !_manifestDirty && NotebookStorage.ManifestExists())
         {
+            SetSaveStatus($"Đã lưu · {DateTime.Now:HH:mm:ss}", SaveOkBrush);
             return;
         }
 
-        _autoSaveTimer.Stop();
-        if (!TryFlushAutoSave(out var error))
+        if (TryFlushAutoSave(out var error))
+        {
+            SetSaveStatus($"Đã lưu · {DateTime.Now:HH:mm:ss}", SaveOkBrush);
+        }
+        else
         {
             MessageBox.Show(
                 this,
-                $"Không thể lưu dữ liệu: {error}",
-                "Lỗi tự lưu",
+                $"Không thể lưu dữ liệu sổ: {error}",
+                "Lỗi lưu sổ",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }
@@ -353,6 +424,7 @@ public partial class MainWindow : Window
             if (!_isSwitchingPage)
             {
                 _dirtyPageIds.Add(_currentPage.Id);
+                _dirtyThumbnailPageIds.Add(_currentPage.Id);
                 ScheduleAutoSave();
             }
         }
@@ -481,6 +553,7 @@ public partial class MainWindow : Window
 
         var inheritedPaper = _currentPage?.PaperStyle ?? PaperStyle.Plain;
         var newPage = new NotebookPage(NotebookStorage.CreatePageId(), title, paperStyle: inheritedPaper);
+        RefreshPageThumbnail(newPage);
         _pages.Add(newPage);
         _dirtyPageIds.Add(newPage.Id);
         _manifestDirty = true;
@@ -560,6 +633,7 @@ public partial class MainWindow : Window
 
         _pages.Remove(targetPage);
         _dirtyPageIds.Remove(targetPage.Id);
+        _dirtyThumbnailPageIds.Remove(targetPage.Id);
         _manifestDirty = false;
 
         if (isDeletingCurrent)
@@ -703,7 +777,7 @@ public partial class MainWindow : Window
             _ => _penSize
         };
 
-        SizeLabelText.Text = _currentTool == ToolMode.PointEraser ? "Cỡ tẩy" : "Cỡ nét";
+        SizeLabelText.Text = _currentTool == ToolMode.PointEraser ? "Cỡ tẩy" : "Cỡ";
         SizeSlider.Value = size;
         SizeValueText.Text = $"{(int)size} px";
 
@@ -892,6 +966,79 @@ public partial class MainWindow : Window
         }
 
         DrawingCanvas.Strokes.Clear();
+    }
+
+    private void ExportMenuButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ExportMenuButton?.ContextMenu is not { } menu)
+        {
+            return;
+        }
+
+        menu.PlacementTarget = ExportMenuButton;
+        menu.Placement = PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    private void ToolbarOverflowButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ToolbarOverflowMenu is null || ToolbarOverflowButton is null)
+        {
+            return;
+        }
+
+        if (OverflowUndoMenuItem is not null)
+        {
+            OverflowUndoMenuItem.IsEnabled = _currentPage is { UndoStack.Count: > 0 };
+        }
+
+        if (OverflowRedoMenuItem is not null)
+        {
+            OverflowRedoMenuItem.IsEnabled = _currentPage is { RedoStack.Count: > 0 };
+        }
+
+        if (OverflowPaperMenuItem is not null && _currentPage is not null)
+        {
+            var currentTag = _currentPage.PaperStyle.ToString();
+            foreach (var item in OverflowPaperMenuItem.Items.OfType<MenuItem>())
+            {
+                item.IsCheckable = true;
+                item.IsChecked = string.Equals(item.Tag as string, currentTag, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        ToolbarOverflowMenu.PlacementTarget = ToolbarOverflowButton;
+        ToolbarOverflowMenu.Placement = PlacementMode.Bottom;
+        ToolbarOverflowMenu.IsOpen = true;
+    }
+
+    private void TopToolbar_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (TopToolbarBorder is null || ClearButton is null || PaperStylePanel is null || ToolbarOverflowButton is null)
+        {
+            return;
+        }
+
+        var width = TopToolbarBorder.ActualWidth;
+        var hideClear = width < 1160;
+        var hidePaper = width < 1060;
+        var hideUndoRedo = width < 920;
+
+        ClearButton.Visibility = hideClear ? Visibility.Collapsed : Visibility.Visible;
+        PaperStylePanel.Visibility = hidePaper ? Visibility.Collapsed : Visibility.Visible;
+        UndoButton.Visibility = hideUndoRedo ? Visibility.Collapsed : Visibility.Visible;
+        RedoButton.Visibility = hideUndoRedo ? Visibility.Collapsed : Visibility.Visible;
+        ActionsDivider.Visibility = hideUndoRedo && hideClear ? Visibility.Collapsed : Visibility.Visible;
+
+        OverflowClearMenuItem.Visibility = hideClear ? Visibility.Visible : Visibility.Collapsed;
+        OverflowClearSeparator.Visibility = hideClear ? Visibility.Visible : Visibility.Collapsed;
+        OverflowPaperMenuItem.Visibility = hidePaper ? Visibility.Visible : Visibility.Collapsed;
+        OverflowUndoMenuItem.Visibility = hideUndoRedo ? Visibility.Visible : Visibility.Collapsed;
+        OverflowRedoMenuItem.Visibility = hideUndoRedo ? Visibility.Visible : Visibility.Collapsed;
+
+        ToolbarOverflowButton.Visibility = hideClear || hidePaper || hideUndoRedo
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private void ExportPngButton_Click(object sender, RoutedEventArgs e) => ExportPng();
@@ -1092,7 +1239,7 @@ public partial class MainWindow : Window
                     e.Handled = true;
                     return;
                 case Key.S:
-                    ExportPng();
+                    SaveNotebookNow();
                     e.Handled = true;
                     return;
                 case Key.P:

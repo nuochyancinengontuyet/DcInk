@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Ink;
+using System.Windows.Media;
 
 namespace DcInk;
 
@@ -19,6 +20,7 @@ public sealed class NotebookPage : INotifyPropertyChanged
     private int _strokeCount;
     private string? _loadError;
     private PaperStyle _paperStyle;
+    private ImageSource? _thumbnail;
 
     public NotebookPage(
         string id,
@@ -70,6 +72,19 @@ public sealed class NotebookPage : INotifyPropertyChanged
         PaperStyle.Grid => "Ô ly",
         _ => "Trơn"
     };
+
+    public ImageSource? Thumbnail
+    {
+        get => _thumbnail;
+        set
+        {
+            if (!ReferenceEquals(_thumbnail, value))
+            {
+                _thumbnail = value;
+                OnPropertyChanged();
+            }
+        }
+    }
 
     public StrokeCollection Strokes { get; }
 
