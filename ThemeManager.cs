@@ -88,15 +88,17 @@ public static class ThemeManager
 
         try
         {
-            // Extend glass frame across the entire window (title bar + borders + client area)
-            var margins = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
-            _ = DwmExtendFrameIntoClientArea(handle, ref margins);
-
             var darkFlag = isDark ? 1 : 0;
             _ = DwmSetWindowAttribute(handle, DwmwaUseImmersiveDarkMode, ref darkFlag, sizeof(int));
 
             var cornerPref = DwmWcpRound;
             _ = DwmSetWindowAttribute(handle, DwmwaWindowCornerPreference, ref cornerPref, sizeof(int));
+
+            // A standard dialog already has a native frame. Keep its client area opaque,
+            // especially for color swatches and the search results over white paper.
+            if (window is not MainWindow) return;
+            var margins = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
+            _ = DwmExtendFrameIntoClientArea(handle, ref margins);
 
             // Prefer frosted-glass Acrylic on Windows 11, fall back to Mica if unsupported.
             var backdrop = DwmSbtTransientAcrylic;
@@ -123,24 +125,24 @@ public static class ThemeManager
 
         if (isDark)
         {
-            SetBrush(resources, "WindowBackdropTintBrush", "#3A0D1220");
-            SetBrush(resources, "WorkspaceCanvasTintBrush", "#180A0F1A");
-            SetGradientBrush(resources, "SurfaceGlassBrush", "#B8222B3F", "#94141A29");
-            SetGradientBrush(resources, "SurfaceSidebarBrush", "#A61C2436", "#88121724");
-            SetGradientBrush(resources, "SurfaceCardBrush", "#B8242D42", "#9A1B2233");
-            SetGradientBrush(resources, "SurfaceCardSelectedBrush", "#DC2F3D66", "#C8222C4D");
+            SetBrush(resources, "WindowBackdropTintBrush", "#ED141621");
+            SetBrush(resources, "WorkspaceCanvasTintBrush", "#FF151720");
+            SetGradientBrush(resources, "SurfaceGlassBrush", "#F6242735", "#F6212431");
+            SetGradientBrush(resources, "SurfaceSidebarBrush", "#EF20222E", "#E81D1F2B");
+            SetGradientBrush(resources, "SurfaceCardBrush", "#FF272A39", "#FF272A39");
+            SetGradientBrush(resources, "SurfaceCardSelectedBrush", "#FF343351", "#FF343351");
             SetGradientBrush(resources, "SurfaceControlBrush", "#D8252E44", "#C41A2133");
-            SetGradientBrush(resources, "SurfacePopupBrush", "#EB1E2638", "#E4141A28");
-            SetGradientBrush(resources, "GlassRimBorderBrush", "#54FFFFFF", "#18FFFFFF");
+            SetGradientBrush(resources, "SurfacePopupBrush", "#FF292C39", "#FF262936");
+            SetGradientBrush(resources, "GlassRimBorderBrush", "#28FFFFFF", "#20FFFFFF");
             SetBrush(resources, "BorderSubtleBrush", "#36FFFFFF");
             SetBrush(resources, "BorderCardBrush", "#28FFFFFF");
             SetBrush(resources, "TextPrimaryBrush", "#FFF5F7FC");
             SetBrush(resources, "TextSecondaryBrush", "#FFA3B0C6");
             SetBrush(resources, "HoverBrush", "#24FFFFFF");
-            SetGradientBrush(resources, "ActiveToolBrush", "#E67578FF", "#E64F46E5");
-            SetBrush(resources, "AccentBrush", "#FF6366F1");
-            SetBrush(resources, "AccentSoftBrush", "#3A6366F1");
-            SetBrush(resources, "AccentBorderBrush", "#FF9396FF");
+            SetGradientBrush(resources, "ActiveToolBrush", "#FF766BE7", "#FF5549D1");
+            SetBrush(resources, "AccentBrush", "#FF8579FC");
+            SetBrush(resources, "AccentSoftBrush", "#426E63DA");
+            SetBrush(resources, "AccentBorderBrush", "#FFACA4FF");
             SetBrush(resources, "ActiveToolForegroundBrush", "#FFFFFFFF");
             SetBrush(resources, "DividerBrush", "#26FFFFFF");
             SetBrush(resources, "SliderTrackBrush", "#38FFFFFF");
@@ -151,30 +153,30 @@ public static class ThemeManager
         }
         else
         {
-            SetBrush(resources, "WindowBackdropTintBrush", "#3CEBF0F8");
-            SetBrush(resources, "WorkspaceCanvasTintBrush", "#1ADCE4F2");
-            SetGradientBrush(resources, "SurfaceGlassBrush", "#D4FFFFFF", "#A8EEF3FC");
-            SetGradientBrush(resources, "SurfaceSidebarBrush", "#C2FFFFFF", "#9CEAF0FA");
-            SetGradientBrush(resources, "SurfaceCardBrush", "#DCFFFFFF", "#B8F4F7FD");
-            SetGradientBrush(resources, "SurfaceCardSelectedBrush", "#EEEDF0FF", "#DCE2E7FF");
-            SetGradientBrush(resources, "SurfaceControlBrush", "#E6FFFFFF", "#CCF1F5FC");
-            SetGradientBrush(resources, "SurfacePopupBrush", "#F5FFFFFF", "#EBF3F6FC");
-            SetGradientBrush(resources, "GlassRimBorderBrush", "#CCFFFFFF", "#2E0F172A");
+            SetBrush(resources, "WindowBackdropTintBrush", "#E9F7F8FC");
+            SetBrush(resources, "WorkspaceCanvasTintBrush", "#FFEDF0F6");
+            SetGradientBrush(resources, "SurfaceGlassBrush", "#FCFFFFFF", "#F8FEFEFF");
+            SetGradientBrush(resources, "SurfaceSidebarBrush", "#F9FFFFFF", "#F0FAFBFF");
+            SetGradientBrush(resources, "SurfaceCardBrush", "#FFFFFFFF", "#FFFFFFFF");
+            SetGradientBrush(resources, "SurfaceCardSelectedBrush", "#FFF0EEFF", "#FFEFEDFF");
+            SetGradientBrush(resources, "SurfaceControlBrush", "#FFF9FAFE", "#FFF6F7FD");
+            SetGradientBrush(resources, "SurfacePopupBrush", "#FFFFFFFF", "#FFFDFDFF");
+            SetGradientBrush(resources, "GlassRimBorderBrush", "#200F172A", "#270F172A");
             SetBrush(resources, "BorderSubtleBrush", "#240F172A");
             SetBrush(resources, "BorderCardBrush", "#1E0F172A");
-            SetBrush(resources, "TextPrimaryBrush", "#FF161C27");
-            SetBrush(resources, "TextSecondaryBrush", "#FF5B6678");
+            SetBrush(resources, "TextPrimaryBrush", "#FF202234");
+            SetBrush(resources, "TextSecondaryBrush", "#FF63687F");
             SetBrush(resources, "HoverBrush", "#140F172A");
-            SetGradientBrush(resources, "ActiveToolBrush", "#F06366F1", "#F04338CA");
-            SetBrush(resources, "AccentBrush", "#FF4F46E5");
-            SetBrush(resources, "AccentSoftBrush", "#224F46E5");
-            SetBrush(resources, "AccentBorderBrush", "#FF6366F1");
+            SetGradientBrush(resources, "ActiveToolBrush", "#FF7362ED", "#FF5845D9");
+            SetBrush(resources, "AccentBrush", "#FF5F4ADB");
+            SetBrush(resources, "AccentSoftBrush", "#195F4ADB");
+            SetBrush(resources, "AccentBorderBrush", "#FF6855DD");
             SetBrush(resources, "ActiveToolForegroundBrush", "#FFFFFFFF");
             SetBrush(resources, "DividerBrush", "#1D0F172A");
-            SetBrush(resources, "SliderTrackBrush", "#2E0F172A");
+            SetBrush(resources, "SliderTrackBrush", "#270F172A");
             SetBrush(resources, "SliderThumbBrush", "#FFFFFFFF");
-            SetBrush(resources, "SaveOkBrush", "#FF16A34A");
-            SetBrush(resources, "SaveWarnBrush", "#FFD97706");
+            SetBrush(resources, "SaveOkBrush", "#FF157756");
+            SetBrush(resources, "SaveWarnBrush", "#FFAC5C04");
             SetBrush(resources, "SaveErrorBrush", "#FFDC2626");
         }
     }

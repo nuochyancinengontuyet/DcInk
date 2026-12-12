@@ -6,13 +6,13 @@
         SizeToContent="Height"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
-        Background="Transparent"
+        Background="{DynamicResource SurfacePopupBrush}"
         FontFamily="{StaticResource AppFontFamily}"
         TextOptions.TextFormattingMode="Ideal"
         TextOptions.TextRenderingMode="ClearType">
     <Border Background="{DynamicResource SurfaceGlassBrush}" Padding="18">
         <StackPanel>
-            <TextBlock Text="Tên trang mới:"
+            <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
                        Foreground="{DynamicResource TextSecondaryBrush}"
                        FontSize="13"
                        Margin="0,0,0,8" />

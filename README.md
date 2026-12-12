@@ -1,52 +1,55 @@
-# DcInk
+# DcInk 1.1
 
-Ứng dụng Windows ghi chú bài học và vẽ bản vẽ offline, xây dựng bằng **C# + WPF (`InkCanvas`)**.
+DcInk là ứng dụng Windows viết và vẽ ngoại tuyến bằng chuột hoặc bút cảm ứng. Ứng dụng dùng C# và WPF InkCanvas, tự lưu sổ trên máy và mở lại đúng trang gần nhất.
 
-## Tính năng hiện tại
-- **Giao diện kính mờ & đồng bộ theme Windows**: dùng nền kính mờ Acrylic/Mica Windows 11, thanh công cụ nổi bo góc, cột Sổ trang trong suốt, chuyển trang nhanh `◀ 1/N ▶`, tự động đổi **Sáng / Tối** theo hệ thống Windows (hoặc chọn thủ công trong **`⋯` → `Giao diện`**).
-- **Sổ nhiều trang**: dải preview trang gọn nhẹ bên trái (chỉ hiện ảnh thu nhỏ, thu gọn bằng `F9`), tạo trang mới, đổi tên/xóa trang qua menu `⋯` trên từng trang; mỗi trang giữ **kiểu giấy riêng (`Trơn`, `Kẻ dòng`, `Ô ly`)**, nhiều layer và lịch sử `Undo`/`Redo` độc lập trên canvas cố định **1200 × 840 px**.
-- **Quản lý đa lớp (Layers) bên phải (`F10`)**: thanh tool **Layer** riêng hỗ trợ thêm/xóa/đổi tên layer, bật/tắt hiển thị (`👁`), khóa chỉnh sửa (`🔒`), chỉnh độ mờ trực tiếp (`5% – 100%`), sắp xếp thứ tự trên/dưới (`↑`/`↓`), nhân bản và gộp xuống dưới (`⤓`); lưu tự động theo từng trang và ghép đúng lớp khi xuất PNG/PDF.
-- **Thu phóng linh hoạt**: mở mặc định ở chế độ **Vừa trang** (không bị thừa thanh cuộn), hỗ trợ **100%**, thanh trượt zoom **25% – 250%** và `Ctrl + cuộn chuột`, vẫn giữ nguyên tọa độ nét vẽ gốc và khổ xuất ảnh 1200 × 840 px.
-- **Hỗ trợ chuột và bút cảm ứng**: bật lực nhấn (`IgnorePressure = false`), làm mịn nét (`FitToCurve`), tự chuyển sang tẩy nét khi lật đầu tẩy của bút, và hiển thị trạng thái lực nhấn trực tiếp trên thanh trạng thái.
-- **Công cụ vẽ, hình, tẩy & chọn vùng**: **Bút**, **Đánh dấu**, **Tẩy nét**, **Tẩy điểm** (chỉnh được cỡ tẩy), **Chọn vùng (`L`)** (khoanh lasso, kéo di chuyển và **đổi kích thước góc** với hoàn tác một bước), **Hình (`S`)** (**Đường thẳng**, **Mũi tên**, **Chữ nhật**, giữ `Shift` để căn thẳng/vuông), chọn màu, cỡ nét và **Xóa toàn bộ nét**.
-- **Tự lưu cục bộ**: lưu cấu trúc sổ (kèm kiểu giấy từng trang) tại `%LocalAppData%\DcInk\notebook.json` và nét vẽ từng trang (`.isf`) trong `%LocalAppData%\DcInk\pages\`, tự động khôi phục đúng trang đang mở và toàn bộ nét vẽ khi mở lại `DcInk.exe`.
-- **Xuất PNG & PDF offline**: xuất trang hiện tại ra **PNG** hoặc xuất toàn bộ sổ ra **PDF nhiều trang** kèm đúng nền giấy (`Trơn` / `Kẻ dòng` / `Ô ly`) của từng trang (render 192 DPI, không cần thư viện ngoài).
+## Ghi bài
 
-## Yêu cầu & chạy trên Windows
-- Windows 10/11
-- [.NET 10 SDK](https://dotnet.microsoft.com/download) (hoặc .NET 10+ Desktop Runtime để chạy file đã build)
+- Chọn **Trang mới** để tạo một trang cùng kiểu giấy với trang hiện tại. Bấm tên trang phía trên để đổi tên. Bấm ngôi sao cạnh tên để thêm hoặc bỏ yêu thích.
+- Dùng kính lúp trong **Sổ trang** hoặc `Ctrl+F`. Nhập tên có dấu hoặc không dấu, số thứ tự hay `#3` để đến trang 3. Bật **Yêu thích** để lọc. Dùng phím mũi tên và Enter hoặc bấm vào kết quả.
+- Mở menu **⋯** dưới ảnh thu nhỏ để đổi tên, đánh dấu, nhân bản, sắp xếp hoặc xóa trang. Bản sao nằm sau bản gốc và có các lớp cùng nét vẽ riêng. Thứ tự trang cũng là thứ tự xuất PDF.
+- Chọn mẫu ở **Kiểu giấy** hoặc **⋯ → Kiểu giấy**. Có giấy trơn, kẻ dòng, ô ly, chấm và Cornell. Trên giấy Cornell, ghi tiêu đề ở đầu, từ khóa ở cột trái, nội dung ở cột phải và tóm tắt ở cuối.
+- Nhấn `F11` để ẩn cả hai cột khi viết. Nhấn lại để khôi phục bố cục. Khi cửa sổ hẹp, rê chuột lên biểu tượng để xem tên và phím tắt.
 
-### Build và chạy
-```powershell
-dotnet build -c Release
-.\bin\Release\net10.0-windows\DcInk.exe
-```
+## Vẽ và chỉnh sửa
 
-Hoặc chạy trực tiếp trong quá trình phát triển:
-```powershell
-dotnet run
-```
+- Chọn màu nhanh hoặc bấm vòng màu để chọn trong bảng 40 màu và nhập mã HEX (ví dụ `#0F766E`). Bút và bút đánh dấu có màu, độ dày riêng. Bút hỗ trợ lực nhấn, làm mịn nét và tẩy bằng đầu bút đảo ngược.
+- **Hình** hỗ trợ đường thẳng, mũi tên, chữ nhật, elip và tam giác. Giữ Shift khi kéo để căn góc theo bước 15°, tạo hình vuông, hình tròn hoặc tam giác đều.
+- **Chọn** cho phép khoanh vùng nét vẽ để di chuyển và đổi kích thước. **Tẩy nét** xóa cả nét. **Tẩy điểm** xóa từng phần theo cỡ tẩy. Nút thùng rác trên thanh công cụ xóa nét của lớp đang chọn và có thể hoàn tác.
+- Cột **Lớp vẽ** hỗ trợ thêm, đổi tên, nhân bản, gộp, sắp xếp, khóa, ẩn và điều chỉnh độ mờ từ 5% đến 100%. Mỗi trang có lịch sử hoàn tác riêng trong phiên làm việc.
+- Khi phóng to, dùng **Di chuyển** hoặc kéo chuột giữa để xem vùng khác. `Ctrl + cuộn chuột` phóng theo vị trí con trỏ trong giới hạn cuộn. Thu phóng 25% – 250% giữ nguyên khổ giấy 1200 × 840.
+- Nút **Xuất** lưu trang hiện tại thành PNG hoặc toàn bộ sổ thành PDF nhiều trang ở 192 DPI. Bản xuất có nền giấy và các lớp đang hiển thị.
 
 ## Phím tắt
 
 | Phím | Chức năng |
 | --- | --- |
-| `B` | Bút |
-| `M` | Đánh dấu |
-| `E` | Tẩy nét |
-| `D` | Tẩy điểm |
-| `L` | Chọn vùng (lasso), di chuyển & đổi kích thước nét |
-| `S` | Công cụ Hình (Đường thẳng / Mũi tên / Chữ nhật; giữ `Shift` để căn thẳng/vuông) |
-| `Esc` | Bỏ vùng chọn / hủy kéo hình |
-| `Ctrl + Z` | Hoàn tác (trên trang hiện tại) |
-| `Ctrl + Shift + Z` hoặc `Ctrl + Y` | Làm lại (trên trang hiện tại) |
-| `Ctrl + N` | Tạo trang mới |
-| `F2` | Đổi tên trang đang chọn |
-| `F9` | Ẩn / hiện dải preview trang bên trái |
-| `F10` | Ẩn / hiện thanh Layer bên phải |
-| `Ctrl + 0` | Vừa trang |
-| `Ctrl + 1` | Thu phóng 100% |
-| `Ctrl + (+ / -)` hoặc `Ctrl + cuộn chuột` | Phóng to / thu nhỏ |
-| `Ctrl + PageUp` / `Ctrl + PageDown` | Chuyển trang trước / sau |
-| `Ctrl + S` | Lưu ngay sổ ghi chú |
-| `Ctrl + P` | Xuất toàn bộ sổ ra PDF |
+| B / M | Viết / đánh dấu |
+| E / D | Tẩy nét / tẩy điểm |
+| L / S / H | Chọn vùng / vẽ hình / di chuyển khung nhìn |
+| Esc | Hủy thao tác, bỏ chọn hoặc thoát tập trung |
+| Ctrl+Z / Ctrl+Y hoặc Ctrl+Shift+Z | Hoàn tác / làm lại |
+| Ctrl+N / Ctrl+D / F2 | Tạo / nhân bản / đổi tên trang |
+| Ctrl+F | Tìm trang, lọc yêu thích |
+| Ctrl+PageUp / Ctrl+PageDown | Trang trước / sau |
+| Ctrl+S / Ctrl+P | Lưu ngay / xuất PDF |
+| F9 / F10 / F11 | Sổ trang / giấy và lớp vẽ / tập trung |
+| Ctrl+0 / Ctrl+1 | Vừa trang / 100% |
+| Ctrl và phím cộng hoặc trừ | Phóng to / thu nhỏ |
+| F1 | Xem phím tắt |
+
+## Dữ liệu
+
+Để sao lưu, đóng ứng dụng rồi sao chép toàn bộ thư mục `%LocalAppData%\DcInk`. Tệp `notebook.json` lưu thứ tự trang, yêu thích, mẫu giấy và thông tin lớp. Thư mục `pages` chứa nét vẽ ISF. Tệp riêng `workspace.json` lưu lựa chọn giao diện (**⋯ → Giao diện**), trạng thái các cột, màu và cỡ bút khi đóng ứng dụng.
+
+DcInk đọc được sổ cũ dùng tệp ISF đơn. Khi chuyển định dạng, ứng dụng lưu nét trước khi cập nhật danh sách trang. Nếu có cảnh báo lỗi đọc, hãy sao lưu thư mục gốc trước khi vẽ lại trên lớp bị lỗi.
+
+## Chạy trên Windows 10/11
+
+Dùng .NET 10 Desktop Runtime để mở bản đã biên dịch. Để biên dịch và kiểm thử, dùng .NET SDK hỗ trợ `net10.0-windows` với gói Windows Desktop tương ứng.
+
+```powershell
+dotnet build -c Release
+.\bin\Release\net10.0-windows\DcInk.exe
+```
+
+Dùng `dotnet run --project tests/DcInk.Smoke.csproj -c Release` để kiểm thử hình học, chuyển đổi sổ cũ, lưu và đọc nhiều lớp, bảo vệ lớp lỗi, mẫu giấy và PDF. Bộ kiểm thử dùng thư mục tạm.

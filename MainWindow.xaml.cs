@@ -21,7 +21,7 @@ public partial class MainWindow : Window
     private const int PageHeight = 840;
     private const double MinZoom = 0.25;
     private const double MaxZoom = 2.50;
-    private const double FitPadding = 56.0;
+    private const double FitPadding = 40.0;
 
     private enum ToolMode
     {
@@ -30,6 +30,7 @@ public partial class MainWindow : Window
         StrokeEraser,
         PointEraser,
         Select,
+        Pan,
         Shape
     }
 
@@ -42,9 +43,9 @@ public partial class MainWindow : Window
     private static Brush GetThemeBrush(string key, Brush fallback) =>
         Application.Current?.TryFindResource(key) as Brush ?? fallback;
 
-    private static Brush SaveOkBrush => GetThemeBrush("SaveOkBrush", Brushes.ForestGreen);
-    private static Brush SaveWarnBrush => GetThemeBrush("SaveWarnBrush", Brushes.DarkOrange);
-    private static Brush SaveErrorBrush => GetThemeBrush("SaveErrorBrush", Brushes.Crimson);
+    private const string SaveOkBrush = "SaveOkBrush";
+    private const string SaveWarnBrush = "SaveWarnBrush";
+    private const string SaveErrorBrush = "SaveErrorBrush";
     private static Brush ActiveButtonBrush => GetThemeBrush("AccentSoftBrush", Brushes.LightSteelBlue);
 
     private NotebookPage? _currentPage;
@@ -72,6 +73,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width);
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
+        LoadWorkspacePreferences();
 
         _autoSaveTimer = new DispatcherTimer
         {
@@ -82,6 +86,7 @@ public partial class MainWindow : Window
         PageListBox.ItemsSource = _pages;
 
         LoadNotebook();
+        SyncControlsToCurrentTool();
         ApplyDrawingAttributes();
         UpdateStylusDeviceStatus();
         UpdateStatusBar();
@@ -115,6 +120,7 @@ public partial class MainWindow : Window
     private void Window_Closed(object? sender, EventArgs e)
     {
         SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;
+        SaveWorkspacePreferences();
     }
 
     private void Window_StateChanged(object? sender, EventArgs e)
@@ -128,7 +134,7 @@ public partial class MainWindow : Window
 
         if (MaximizeRestoreButton is not null)
         {
-            MaximizeRestoreButton.Content = WindowState == WindowState.Maximized ? "❐" : "□";
+            MaximizeRestoreButton.Content = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
         }
     }
 
@@ -211,12 +217,12 @@ public partial class MainWindow : Window
             SaveOkBrush);
     }
 
-    private void SetSaveStatus(string text, Brush brush)
+    private void SetSaveStatus(string text, string brushKey)
     {
         if (SaveStatusText is not null)
         {
             SaveStatusText.Text = text;
-            SaveStatusText.Foreground = brush;
+            SaveStatusText.SetResourceReference(TextBlock.ForegroundProperty, brushKey);
         }
     }
 
@@ -227,6 +233,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        CancelShapePreview();
         _isSwitchingPage = true;
         try
         {
@@ -241,6 +248,7 @@ public partial class MainWindow : Window
             }
 
             _currentPage = targetPage;
+            PageHeading.DataContext = targetPage;
             LayerListBox.ItemsSource = _currentPage.Layers;
             AttachActiveLayer(_currentPage.ActiveLayer);
 
@@ -276,37 +284,24 @@ public partial class MainWindow : Window
 
         PaperBackgroundLayer.Background = PaperRenderer.CreatePaperBrush(PageWidth, PageHeight, _currentPage.PaperStyle);
 
-        if (PaperStyleComboBox is not null)
+        _isUpdatingPaperControl = true;
+        try
         {
-            var tagName = _currentPage.PaperStyle.ToString();
-            _isUpdatingPaperControl = true;
-            try
+            foreach (var choice in PaperChoices.Children.OfType<RadioButton>())
             {
-                foreach (var item in PaperStyleComboBox.Items.OfType<ComboBoxItem>())
-                {
-                    if (string.Equals(item.Tag as string, tagName, StringComparison.OrdinalIgnoreCase))
-                    {
-                        PaperStyleComboBox.SelectedItem = item;
-                        break;
-                    }
-                }
+                choice.IsChecked = choice.Tag as string == _currentPage.PaperStyle.ToString();
             }
-            finally
-            {
-                _isUpdatingPaperControl = false;
-            }
+        }
+        finally
+        {
+            _isUpdatingPaperControl = false;
         }
     }
 
-    private void PaperStyleComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void PaperChoice_Checked(object sender, RoutedEventArgs e)
     {
-        if (_isUpdatingPaperControl || _currentPage is null)
-        {
-            return;
-        }
-
-        if (PaperStyleComboBox.SelectedItem is ComboBoxItem { Tag: string tag } &&
-            Enum.TryParse<PaperStyle>(tag, ignoreCase: true, out var style))
+        if (!_isUpdatingPaperControl && sender is RadioButton { Tag: string tag } &&
+            Enum.TryParse<PaperStyle>(tag, out var style))
         {
             SetCurrentPagePaperStyle(style);
         }
@@ -318,7 +313,6 @@ public partial class MainWindow : Window
             Enum.TryParse<PaperStyle>(tag, ignoreCase: true, out var style))
         {
             SetCurrentPagePaperStyle(style);
-            ApplyCurrentPagePaper();
         }
     }
 
@@ -330,7 +324,7 @@ public partial class MainWindow : Window
         }
 
         _currentPage.PaperStyle = style;
-        PaperBackgroundLayer.Background = PaperRenderer.CreatePaperBrush(PageWidth, PageHeight, style);
+        ApplyCurrentPagePaper();
         RefreshPageThumbnail(_currentPage);
         _manifestDirty = true;
         ScheduleAutoSave();
@@ -359,6 +353,7 @@ public partial class MainWindow : Window
 
     private void AttachActiveLayer(PageLayer layer)
     {
+        CancelShapePreview();
         _isSwitchingLayer = true;
         try
         {
@@ -492,6 +487,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (!_updatingFocus) FocusButton.IsChecked = false;
         LayerSidebarBorder.Visibility = LayerPanelToggleButton.IsChecked == true
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -531,11 +527,11 @@ public partial class MainWindow : Window
         }
 
         var nextNum = _currentPage.Layers.Count + 1;
-        var name = $"Layer {nextNum}";
+        var name = $"Lớp {nextNum}";
         while (_currentPage.Layers.Any(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase)))
         {
             nextNum++;
-            name = $"Layer {nextNum}";
+            name = $"Lớp {nextNum}";
         }
 
         var newLayer = new PageLayer(NotebookStorage.CreateId(), name);
@@ -652,17 +648,25 @@ public partial class MainWindow : Window
         }
 
         var lowerLayer = _currentPage.Layers[idx + 1];
+        if (lowerLayer.HasLoadError || upperLayer.HasLoadError)
+        {
+            MessageBox.Show(this, "Không thể gộp lớp có nét vẽ không đọc được.", "Gộp lớp",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         if (lowerLayer.IsLocked)
         {
             MessageBox.Show(
                 this,
-                $"Layer bên dưới (\"{lowerLayer.Name}\") đang bị khóa. Hãy mở khóa trước khi gộp.",
-                "Không thể gộp layer",
+                $"Lớp bên dưới (\"{lowerLayer.Name}\") đang bị khóa. Hãy mở khóa trước khi gộp.",
+                "Không thể gộp lớp",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
             return;
         }
 
+        if (!FlushBeforeRemoval()) return;
         var clonedStrokes = upperLayer.Strokes.Clone();
         lowerLayer.Strokes.Add(clonedStrokes);
         lowerLayer.RefreshStrokeCount();
@@ -675,7 +679,10 @@ public partial class MainWindow : Window
         try
         {
             NotebookStorage.SaveLayerStrokes(_currentPage.Id, lowerLayer);
-            var tempPage = new NotebookPage(_currentPage.Id, _currentPage.Title, paperStyle: _currentPage.PaperStyle, layers: remainingLayers, activeLayerId: lowerLayer.Id);
+            var tempPage = new NotebookPage(_currentPage.Id, _currentPage.Title, paperStyle: _currentPage.PaperStyle, layers: remainingLayers, activeLayerId: lowerLayer.Id)
+            {
+                IsFavorite = _currentPage.IsFavorite
+            };
             var manifestPages = _pages.Select(p => ReferenceEquals(p, _currentPage) ? tempPage : p).ToList();
             NotebookStorage.SaveManifest(manifestPages, _currentPage.Id);
         }
@@ -683,7 +690,7 @@ public partial class MainWindow : Window
         {
             lowerLayer.Strokes.Remove(clonedStrokes);
             lowerLayer.RefreshStrokeCount();
-            MessageBox.Show(this, $"Không thể gộp layer: {ex.Message}", "Lỗi gộp layer", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, $"Không thể gộp lớp: {ex.Message}", "Lỗi gộp lớp", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
 
@@ -697,7 +704,7 @@ public partial class MainWindow : Window
         _currentPage.RefreshStrokeCount();
         RefreshPageThumbnail(_currentPage);
         NotebookStorage.DeleteLayerFile(_currentPage.Id, upperLayer.Id);
-        SetSaveStatus($"Đã gộp layer · {DateTime.Now:HH:mm:ss}", SaveOkBrush);
+        SetSaveStatus($"Đã gộp lớp · {DateTime.Now:HH:mm:ss}", SaveOkBrush);
         UpdateStatusBar();
     }
 
@@ -719,7 +726,7 @@ public partial class MainWindow : Window
         var confirm = MessageBox.Show(
             this,
             $"Xóa \"{targetLayer.Name}\" cùng {targetLayer.StrokeCount} nét vẽ?",
-            "Xóa layer",
+            "Xóa lớp",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
 
@@ -734,6 +741,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (!FlushBeforeRemoval()) return;
         var remainingLayers = _currentPage.Layers.Where(l => !ReferenceEquals(l, targetLayer)).ToList();
         var nextActive = ReferenceEquals(_currentPage.ActiveLayer, targetLayer)
             ? remainingLayers[Math.Min(idx, remainingLayers.Count - 1)]
@@ -742,14 +750,17 @@ public partial class MainWindow : Window
         _autoSaveTimer.Stop();
         try
         {
-            var tempPage = new NotebookPage(_currentPage.Id, _currentPage.Title, paperStyle: _currentPage.PaperStyle, layers: remainingLayers, activeLayerId: nextActive.Id);
+            var tempPage = new NotebookPage(_currentPage.Id, _currentPage.Title, paperStyle: _currentPage.PaperStyle, layers: remainingLayers, activeLayerId: nextActive.Id)
+            {
+                IsFavorite = _currentPage.IsFavorite
+            };
             var manifestPages = _pages.Select(p => ReferenceEquals(p, _currentPage) ? tempPage : p).ToList();
             NotebookStorage.SaveManifest(manifestPages, _currentPage.Id);
         }
         catch (Exception ex)
         {
-            SetSaveStatus("Lỗi lưu danh sách layer", SaveErrorBrush);
-            MessageBox.Show(this, $"Không thể xóa layer: {ex.Message}", "Lỗi xóa layer", MessageBoxButton.OK, MessageBoxImage.Error);
+            SetSaveStatus("Lỗi lưu danh sách lớp", SaveErrorBrush);
+            MessageBox.Show(this, $"Không thể xóa lớp: {ex.Message}", "Lỗi xóa lớp", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
 
@@ -763,7 +774,7 @@ public partial class MainWindow : Window
         _currentPage.RefreshStrokeCount();
         RefreshPageThumbnail(_currentPage);
         NotebookStorage.DeleteLayerFile(_currentPage.Id, targetLayer.Id);
-        SetSaveStatus($"Đã xóa layer · {DateTime.Now:HH:mm:ss}", SaveOkBrush);
+        SetSaveStatus($"Đã xóa lớp · {DateTime.Now:HH:mm:ss}", SaveOkBrush);
         UpdateStatusBar();
     }
 
@@ -772,7 +783,7 @@ public partial class MainWindow : Window
         var dialog = new RenamePageDialog(targetLayer.Name)
         {
             Owner = this,
-            Title = "Đổi tên layer"
+            Title = "Đổi tên lớp"
         };
 
         if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.PageTitle))
@@ -792,6 +803,7 @@ public partial class MainWindow : Window
         }
 
         layer.IsVisible = !layer.IsVisible;
+        UpdateStatusBar();
         RebuildLayerVisuals();
         RefreshPageThumbnail(_currentPage);
         _manifestDirty = true;
@@ -845,7 +857,7 @@ public partial class MainWindow : Window
         var idx = _currentPage.Layers.IndexOf(layer);
         foreach (var item in menu.Items.OfType<MenuItem>())
         {
-            if (string.Equals(item.Header as string, "Xóa layer", StringComparison.Ordinal))
+            if (string.Equals(item.Header as string, "Xóa lớp", StringComparison.Ordinal))
             {
                 item.IsEnabled = _currentPage.Layers.Count > 1;
             }
@@ -957,8 +969,8 @@ public partial class MainWindow : Window
                 var page = _pages.FirstOrDefault(p => p.Id == pageId);
                 if (page is not null)
                 {
+                    _manifestDirty |= page.NeedsLayerMigration;
                     NotebookStorage.SavePageStrokes(page);
-                    page.ClearLoadError();
                 }
 
                 _dirtyPageIds.Remove(pageId);
@@ -986,9 +998,15 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SaveStatusText_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    private bool FlushBeforeRemoval()
     {
-        SaveNotebookNow();
+        // Persist pending edits on other pages before switching to a reduced manifest.
+        _autoSaveTimer.Stop();
+        RefreshDirtyThumbnails();
+        if (TryFlushAutoSave(out var error)) return true;
+        MessageBox.Show(this, $"Chưa thể lưu thay đổi, thao tác đã dừng.\n{error}",
+            "Lỗi lưu sổ", MessageBoxButton.OK, MessageBoxImage.Error);
+        return false;
     }
 
     private void SaveNowMenu_Click(object sender, RoutedEventArgs e)
@@ -1150,6 +1168,7 @@ public partial class MainWindow : Window
     private void PreparePageContextMenu(ContextMenu menu, NotebookPage? page)
     {
         menu.DataContext = page;
+        PreparePageActions(menu, page);
         foreach (var item in menu.Items.OfType<MenuItem>())
         {
             if (string.Equals(item.Header as string, "Xóa trang", StringComparison.Ordinal))
@@ -1177,6 +1196,11 @@ public partial class MainWindow : Window
 
     private static NotebookPage? GetMenuTargetPage(object sender)
     {
+        if (sender is Button { DataContext: NotebookPage headingPage })
+        {
+            return headingPage;
+        }
+
         if (sender is MenuItem menuItem)
         {
             if (menuItem.DataContext is NotebookPage page)
@@ -1256,6 +1280,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (!FlushBeforeRemoval()) return;
         var remainingPages = _pages.Where(p => !ReferenceEquals(p, targetPage)).ToList();
         var isDeletingCurrent = ReferenceEquals(_currentPage, targetPage);
         var nextActivePage = isDeletingCurrent
@@ -1383,6 +1408,19 @@ public partial class MainWindow : Window
         }
 
         UpdateShapeButtonAppearance();
+        CurrentInk.Fill = new SolidColorBrush(_currentTool == ToolMode.Highlighter ? _highlighterColor : _penColor);
+        SizePanel.IsEnabled = _currentTool is ToolMode.Pen or ToolMode.Highlighter or ToolMode.Shape or ToolMode.PointEraser;
+        SizePanel.Opacity = SizePanel.IsEnabled ? 1 : 0.45;
+        if (_currentTool != ToolMode.Shape && _isDrawingShape) CancelShapePreview();
+        DrawingCanvas.UseCustomCursor = _currentTool is ToolMode.Pan or ToolMode.Shape;
+        if (_currentTool == ToolMode.Pan)
+        {
+            DrawingCanvas.Select(new StrokeCollection());
+            DrawingCanvas.EditingMode = InkCanvasEditingMode.None;
+            DrawingCanvas.Cursor = Cursors.Hand;
+            UpdateStatusBar();
+            return;
+        }
 
         if (_currentTool == ToolMode.Select)
         {
@@ -1401,7 +1439,6 @@ public partial class MainWindow : Window
             return;
         }
 
-        CancelShapePreview();
         DrawingCanvas.Select(new StrokeCollection());
         DrawingCanvas.Cursor = Cursors.Arrow;
 
@@ -1467,24 +1504,19 @@ public partial class MainWindow : Window
 
     private void SelectColorSwatch(Color color)
     {
-        RadioButton[] swatches =
-        [
-            BlackColorButton,
-            BlueColorButton,
-            RedColorButton,
-            GreenColorButton,
-            YellowColorButton
-        ];
-
-        foreach (var swatch in swatches)
+        var swatches = Swatches.Children.OfType<RadioButton>();
+        var matching = swatches.FirstOrDefault(s => s.Tag is string hex &&
+            (Color)ColorConverter.ConvertFromString(hex) == color);
+        if (matching is null)
         {
-            if (swatch?.Tag is string hex &&
-                (Color)ColorConverter.ConvertFromString(hex) == color)
-            {
-                swatch.IsChecked = true;
-                break;
-            }
+            CustomColorButton.Tag = color.ToString();
+            CustomColorButton.ToolTip = $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+            CustomColorButton.Background = new SolidColorBrush(color);
+            CustomColorButton.Visibility = Visibility.Visible;
+            matching = CustomColorButton;
         }
+
+        matching.IsChecked = true;
     }
 
     private void PenToolButton_Checked(object sender, RoutedEventArgs e)
@@ -1560,6 +1592,7 @@ public partial class MainWindow : Window
         StrokeEraserToolButton.IsChecked = false;
         PointEraserToolButton.IsChecked = false;
         SelectToolButton.IsChecked = false;
+        PanToolButton.IsChecked = false;
 
         SyncControlsToCurrentTool();
         ApplyDrawingAttributes();
@@ -1577,6 +1610,7 @@ public partial class MainWindow : Window
         ToolMode.StrokeEraser => StrokeEraserToolButton,
         ToolMode.PointEraser => PointEraserToolButton,
         ToolMode.Select => SelectToolButton,
+        ToolMode.Pan => PanToolButton,
         ToolMode.Shape => ShapeToolButton,
         _ => PenToolButton
     };
@@ -1669,7 +1703,7 @@ public partial class MainWindow : Window
 
         var current = ClampToPage(e.GetPosition(DrawingCanvas));
         var constrain = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
-        var points = ShapeStrokeBuilder.BuildPoints(_currentShapeKind, _shapeStartPoint, current, constrain);
+        var points = ShapeStrokeBuilder.BuildPoints(_currentShapeKind, _shapeStartPoint, current, constrain, PageBounds);
         ShapePreviewLine.Points = new PointCollection(points);
         e.Handled = true;
     }
@@ -1695,7 +1729,7 @@ public partial class MainWindow : Window
                 endPoint,
                 _penColor,
                 _penSize,
-                constrain);
+                constrain, PageBounds);
             DrawingCanvas.Strokes.Add(stroke);
         }
 
@@ -1704,8 +1738,9 @@ public partial class MainWindow : Window
 
     private void CancelShapePreview()
     {
+        var release = _isDrawingShape;
         _isDrawingShape = false;
-        if (DrawingCanvas is not null && DrawingCanvas.IsMouseCaptured)
+        if (release && DrawingCanvas is not null && DrawingCanvas.IsMouseCaptured)
         {
             DrawingCanvas.ReleaseMouseCapture();
         }
@@ -1716,6 +1751,8 @@ public partial class MainWindow : Window
             ShapePreviewLine.Points.Clear();
         }
     }
+
+    private static readonly Rect PageBounds = new(0, 0, PageWidth, PageHeight);
 
     private static Point ClampToPage(Point pt) =>
         new(Math.Clamp(pt.X, 0, PageWidth), Math.Clamp(pt.Y, 0, PageHeight));
@@ -1828,7 +1865,7 @@ public partial class MainWindow : Window
         else
         {
             _penColor = selectedColor;
-            if (_currentTool is ToolMode.StrokeEraser or ToolMode.PointEraser or ToolMode.Select)
+            if (_currentTool is ToolMode.StrokeEraser or ToolMode.PointEraser or ToolMode.Select or ToolMode.Pan)
             {
                 PenToolButton.IsChecked = true;
                 return;
@@ -1931,7 +1968,7 @@ public partial class MainWindow : Window
 
     private void ClearButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_currentPage is null || _currentPage.ActiveLayer.IsLocked || DrawingCanvas.Strokes.Count == 0)
+        if (_currentPage is null || _currentPage.ActiveLayer.IsLocked || !_currentPage.ActiveLayer.IsVisible || DrawingCanvas.Strokes.Count == 0)
         {
             return;
         }
@@ -1958,15 +1995,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (OverflowUndoMenuItem is not null)
-        {
-            OverflowUndoMenuItem.IsEnabled = _currentPage is { UndoStack.Count: > 0 };
-        }
-
-        if (OverflowRedoMenuItem is not null)
-        {
-            OverflowRedoMenuItem.IsEnabled = _currentPage is { RedoStack.Count: > 0 };
-        }
+        OverflowClearMenuItem.IsEnabled = ClearButton.IsEnabled;
 
         if (OverflowPaperMenuItem is not null && _currentPage is not null)
         {
@@ -1995,33 +2024,22 @@ public partial class MainWindow : Window
 
     private void TopToolbar_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (TopToolbarBorder is null || ClearButton is null || PaperStylePanel is null || ToolbarOverflowButton is null)
+        var width = e.NewSize.Width;
+        // Keep the tools and both panel toggles accessible at the minimum window size.
+        var compact = width < 1180;
+        Resources["ToolWidth"] = width < 910 ? 34.0 : compact ? 42.0 : width < 1280 ? 59.0 : 66.0;
+        Resources["ToolLabels"] = compact ? Visibility.Collapsed : Visibility.Visible;
+        SizeLabelText.Visibility = width < 1090 ? Visibility.Collapsed : Visibility.Visible;
+        SizeSlider.Width = width < 980 ? 54 : width < 1220 ? 75 : 96;
+        var showClear = width >= 1060 ? Visibility.Visible : Visibility.Collapsed;
+        ClearButton.Visibility = ActionsDivider.Visibility = showClear;
+        Swatches.Visibility = width < 875 ? Visibility.Collapsed : Visibility.Visible;
+        PressureStatusText.Visibility = width < 950 ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var button in Swatches.Children.OfType<RadioButton>())
         {
-            return;
+            button.Width = button.Height = width < 980 ? 21 : 27;
+            button.Margin = new Thickness(width < 980 ? 0 : 2, 0, width < 980 ? 0 : 2, 0);
         }
-
-        var width = TopToolbarBorder.ActualWidth;
-        var hideClear = width < 1320;
-        var hidePaper = width < 1210;
-        var hideUndoRedo = width < 1070;
-        var compactLeft = width < 960;
-
-        ClearButton.Visibility = hideClear ? Visibility.Collapsed : Visibility.Visible;
-        PaperStylePanel.Visibility = hidePaper ? Visibility.Collapsed : Visibility.Visible;
-        UndoButton.Visibility = hideUndoRedo ? Visibility.Collapsed : Visibility.Visible;
-        RedoButton.Visibility = hideUndoRedo ? Visibility.Collapsed : Visibility.Visible;
-        ActionsDivider.Visibility = hideUndoRedo && hideClear ? Visibility.Collapsed : Visibility.Visible;
-        SizeLabelText.Visibility = compactLeft ? Visibility.Collapsed : Visibility.Visible;
-        SizeSlider.Width = compactLeft ? 52 : 74;
-
-        OverflowClearMenuItem.Visibility = hideClear ? Visibility.Visible : Visibility.Collapsed;
-        OverflowClearSeparator.Visibility = hideClear ? Visibility.Visible : Visibility.Collapsed;
-        OverflowPaperMenuItem.Visibility = hidePaper ? Visibility.Visible : Visibility.Collapsed;
-        OverflowUndoMenuItem.Visibility = hideUndoRedo ? Visibility.Visible : Visibility.Collapsed;
-        OverflowRedoMenuItem.Visibility = hideUndoRedo ? Visibility.Visible : Visibility.Collapsed;
-
-        // Keep ⋯ always visible so "Lưu ngay" and "Giới thiệu DcInk" are always accessible.
-        ToolbarOverflowButton.Visibility = Visibility.Visible;
     }
 
     private void AboutMenu_Click(object sender, RoutedEventArgs e)
@@ -2081,7 +2099,7 @@ public partial class MainWindow : Window
 
         using var stream = File.Create(dialog.FileName);
         encoder.Save(stream);
-        SaveStatusText.Text = "Đã xuất PNG";
+        SetSaveStatus("Đã xuất PNG", SaveOkBrush);
     }
 
     private void ExportPdfButton_Click(object sender, RoutedEventArgs e) => ExportPdf();
@@ -2108,7 +2126,7 @@ public partial class MainWindow : Window
         try
         {
             PdfExporter.ExportNotebook(_pages.ToList(), dialog.FileName, PageWidth, PageHeight);
-            SaveStatusText.Text = $"Đã xuất PDF ({_pages.Count} trang)";
+            SetSaveStatus($"Đã xuất PDF ({_pages.Count} trang)", SaveOkBrush);
         }
         catch (Exception ex)
         {
@@ -2135,6 +2153,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (!_updatingFocus) FocusButton.IsChecked = false;
         PageSidebarBorder.Visibility = SidebarToggleButton.IsChecked == true
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -2155,8 +2174,15 @@ public partial class MainWindow : Window
             return;
         }
 
+        // Keep the same ink under the pointer when scroll space is available.
+        var anchor = e.GetPosition(DrawingCanvas);
+        var pointer = e.GetPosition(CanvasScrollViewer);
         var step = e.Delta > 0 ? 0.1 : -0.1;
         SetZoom(_zoomFactor + step, isFitToPage: false);
+        CanvasScrollViewer.UpdateLayout();
+        var drift = DrawingCanvas.TranslatePoint(anchor, CanvasScrollViewer) - pointer;
+        CanvasScrollViewer.ScrollToHorizontalOffset(CanvasScrollViewer.HorizontalOffset + drift.X);
+        CanvasScrollViewer.ScrollToVerticalOffset(CanvasScrollViewer.VerticalOffset + drift.Y);
         e.Handled = true;
     }
 
@@ -2233,10 +2259,25 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        // F10 normally arrives as a system key for activating the menu bar.
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (_isDrawingShape && e.Key is not (Key.LeftShift or Key.RightShift or Key.Escape))
+        {
+            CancelShapePreview();
+        }
+
         if (Keyboard.Modifiers == ModifierKeys.Control)
         {
             switch (e.Key)
             {
+                case Key.F:
+                    OpenPageFinder();
+                    e.Handled = true;
+                    return;
+                case Key.D:
+                    DuplicatePage(_currentPage);
+                    e.Handled = true;
+                    return;
                 case Key.Z:
                     Undo();
                     e.Handled = true;
@@ -2295,8 +2336,20 @@ public partial class MainWindow : Window
         }
         else if (Keyboard.Modifiers == ModifierKeys.None)
         {
-            switch (e.Key)
+            switch (key)
             {
+                case Key.F1:
+                    ShowShortcuts();
+                    e.Handled = true;
+                    return;
+                case Key.F11:
+                    ToggleFocus();
+                    e.Handled = true;
+                    return;
+                case Key.H:
+                    PanToolButton.IsChecked = true;
+                    e.Handled = true;
+                    return;
                 case Key.B:
                     PenToolButton.IsChecked = true;
                     e.Handled = true;
@@ -2331,6 +2384,16 @@ public partial class MainWindow : Window
                     if (DrawingCanvas.GetSelectedStrokes().Count > 0)
                     {
                         DrawingCanvas.Select(new StrokeCollection());
+                        e.Handled = true;
+                    }
+                    else if (_panOrigin is not null)
+                    {
+                        EndPan();
+                        e.Handled = true;
+                    }
+                    else if (FocusButton.IsChecked == true)
+                    {
+                        ToggleFocus();
                         e.Handled = true;
                     }
                     return;
@@ -2384,6 +2447,11 @@ public partial class MainWindow : Window
             NextPageButton.IsEnabled = pageIndex >= 0 && pageIndex < _pages.Count - 1;
         }
 
+        if (ClearButton is not null)
+        {
+            ClearButton.IsEnabled = _currentPage?.ActiveLayer is { IsLocked: false, IsVisible: true, Strokes.Count: > 0 };
+        }
+
         if (StatusToolText is not null)
         {
             var toolName = _currentTool switch
@@ -2393,6 +2461,7 @@ public partial class MainWindow : Window
                 ToolMode.StrokeEraser => "Tẩy nét",
                 ToolMode.PointEraser => "Tẩy điểm",
                 ToolMode.Select => "Chọn vùng",
+                ToolMode.Pan => "Kéo khung nhìn",
                 ToolMode.Shape => $"Hình: {ShapeStrokeBuilder.GetDisplayName(_currentShapeKind)}",
                 _ => "Bút"
             };
@@ -2401,13 +2470,9 @@ public partial class MainWindow : Window
                 ? _currentPage.ActiveLayer.IsLocked
                     ? $"{_currentPage.ActiveLayer.Name} (khóa)"
                     : _currentPage.ActiveLayer.Name
-                : "Layer 1";
+                : "Lớp 1";
 
-            var pageInfo = _currentPage is not null
-                ? $"{_currentPage.Title} · {layerInfo} · {_currentPage.PaperStyleLabel}"
-                : "Trang 1";
-
-            StatusToolText.Text = $"{pageInfo} · {toolName}";
+            StatusToolText.Text = $"{toolName}  ·  {_currentPage?.PaperStyleLabel}  ·  {layerInfo}";
         }
 
         if (StrokeCountText is not null && _currentPage is not null)

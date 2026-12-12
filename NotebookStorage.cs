@@ -21,6 +21,7 @@ public static class NotebookStorage
     {
         public string Id { get; set; } = string.Empty;
         public string Title { get; set; } = string.Empty;
+        public bool IsFavorite { get; set; }
         public string? PaperStyle { get; set; }
         public string? ActiveLayerId { get; set; }
         public List<LayerManifestEntry>? Layers { get; set; }
@@ -84,7 +85,7 @@ public static class NotebookStorage
                                 }
 
                                 var layerName = string.IsNullOrWhiteSpace(layerEntry.Name)
-                                    ? $"Layer {loadedLayers.Count + 1}"
+                                    ? $"Lớp {loadedLayers.Count + 1}"
                                     : layerEntry.Name.Trim();
                                 var layerPath = GetLayerPath(root, entry.Id, layerEntry.Id);
                                 var result = InkStorage.LoadWithStatus(layerPath);
@@ -110,7 +111,10 @@ public static class NotebookStorage
                                     title,
                                     paperStyle: paperStyle,
                                     layers: loadedLayers,
-                                    activeLayerId: entry.ActiveLayerId));
+                                    activeLayerId: entry.ActiveLayerId)
+                                {
+                                    IsFavorite = entry.IsFavorite
+                                });
                                 continue;
                             }
                         }
@@ -128,7 +132,11 @@ public static class NotebookStorage
                             title,
                             legacyResult.Strokes,
                             legacyResult.ErrorMessage,
-                            paperStyle));
+                            paperStyle)
+                        {
+                            IsFavorite = entry.IsFavorite,
+                            NeedsLayerMigration = true
+                        });
                     }
 
                     if (pages.Count > 0)
@@ -169,7 +177,10 @@ public static class NotebookStorage
             initialStrokes = new StrokeCollection();
         }
 
-        var firstPage = new NotebookPage(CreatePageId(), "Trang 1", initialStrokes, legacyError);
+        var firstPage = new NotebookPage(CreatePageId(), "Trang 1", initialStrokes, legacyError)
+        {
+            NeedsLayerMigration = File.Exists(legacyPath)
+        };
         return new NotebookState([firstPage], firstPage.Id, loadErrors);
     }
 
@@ -199,8 +210,13 @@ public static class NotebookStorage
         var root = dataDirectory ?? DefaultDataDirectory;
         foreach (var layer in page.Layers)
         {
-            SaveLayerStrokes(page.Id, layer, root);
+            if (!layer.HasLoadError)
+            {
+                SaveLayerStrokes(page.Id, layer, root);
+            }
         }
+
+        page.NeedsLayerMigration = page.NeedsLayerMigration && page.HasLoadError;
     }
 
     public static void SaveLayerStrokes(string pageId, PageLayer layer, string? dataDirectory = null)
@@ -218,13 +234,27 @@ public static class NotebookStorage
         var root = dataDirectory ?? DefaultDataDirectory;
         Directory.CreateDirectory(root);
 
+        // A title, order or favorite change can be saved before any ink is edited.
+        // Copy legacy ink first so the new manifest never points at missing layers.
+        var pageList = pages.ToList();
+        foreach (var page in pageList.Where(p => p.NeedsLayerMigration))
+        {
+            if (page.HasLoadError)
+            {
+                throw new InvalidDataException($"Không thể chuyển trang “{page.Title}” sang định dạng mới vì lỗi đọc nét.");
+            }
+
+            SavePageStrokes(page, root);
+        }
+
         var manifest = new NotebookManifest
         {
             ActivePageId = activePageId,
-            Pages = pages.Select(p => new PageManifestEntry
+            Pages = pageList.Select(p => new PageManifestEntry
             {
                 Id = p.Id,
                 Title = p.Title,
+                IsFavorite = p.IsFavorite,
                 PaperStyle = p.PaperStyle.ToString(),
                 ActiveLayerId = p.ActiveLayer.Id,
                 Layers = p.Layers.Select(l => new LayerManifestEntry

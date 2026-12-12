@@ -60,7 +60,6 @@ public sealed class PageLayer : INotifyPropertyChanged
             {
                 _isVisible = value;
                 OnPropertyChanged();
-                OnPropertyChanged(nameof(VisibilityIcon));
             }
         }
     }
@@ -74,7 +73,6 @@ public sealed class PageLayer : INotifyPropertyChanged
             {
                 _isLocked = value;
                 OnPropertyChanged();
-                OnPropertyChanged(nameof(LockIcon));
             }
         }
     }
@@ -90,13 +88,10 @@ public sealed class PageLayer : INotifyPropertyChanged
                 _opacity = clamped;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(OpacityPercentLabel));
+                OnPropertyChanged(nameof(StatusLabel));
             }
         }
     }
-
-    public string VisibilityIcon => IsVisible ? "👁" : "⊘";
-
-    public string LockIcon => IsLocked ? "🔒" : "🔓";
 
     public string OpacityPercentLabel => $"{Math.Round(Opacity * 100):0}%";
 

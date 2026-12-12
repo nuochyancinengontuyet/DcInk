@@ -1,0 +1,24 @@
+<Window x:Class="DcInk.InkColorDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Màu mực" Width="350" SizeToContent="Height" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        FontFamily="{StaticResource AppFontFamily}" FontSize="13"
+        Background="{DynamicResource SurfacePopupBrush}" Foreground="{DynamicResource TextPrimaryBrush}">
+    <StackPanel Margin="18">
+        <TextBlock Text="Chọn màu mực" FontWeight="SemiBold" FontSize="16" Margin="3,0,0,12" />
+        <UniformGrid x:Name="Palette" Columns="8" />
+        <DockPanel Margin="2,16,2,6">
+            <Border x:Name="Preview" Width="32" Height="32" CornerRadius="7" BorderThickness="1"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}" />
+            <Button x:Name="Confirm" DockPanel.Dock="Right" Content="Áp dụng" IsDefault="True" Margin="12,0,0,0"
+                    Style="{StaticResource AccentButtonStyle}" Click="Confirm_Click" />
+            <TextBox x:Name="HexInput" VerticalContentAlignment="Center" Background="{DynamicResource SurfaceControlBrush}"
+                     Foreground="{DynamicResource TextPrimaryBrush}" CaretBrush="{DynamicResource TextPrimaryBrush}"
+                     BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Padding="8,3" Margin="8,0,0,0"
+                     AutomationProperties.Name="Mã màu HEX" TextChanged="HexInput_TextChanged" />
+        </DockPanel>
+        <TextBlock x:Name="Hint" Margin="3,2,0,0" FontSize="12" />
+        <Button Content="Hủy" Style="{StaticResource ToolbarButtonStyle}" Margin="0,10,0,0" HorizontalAlignment="Right" IsCancel="True" />
+    </StackPanel>
+</Window>

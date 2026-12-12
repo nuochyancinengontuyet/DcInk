@@ -10,7 +10,9 @@ public enum PaperStyle
 {
     Plain,
     Ruled,
-    Grid
+    Grid,
+    Dotted,
+    Cornell
 }
 
 public interface IHistoryAction
@@ -84,6 +86,7 @@ public sealed record StrokeTransformChange(
 public sealed class NotebookPage : INotifyPropertyChanged
 {
     private string _title;
+    private bool _isFavorite;
     private PaperStyle _paperStyle;
     private PageLayer _activeLayer;
     private ImageSource? _thumbnail;
@@ -114,7 +117,7 @@ public sealed class NotebookPage : INotifyPropertyChanged
         {
             Layers.Add(new PageLayer(
                 NotebookStorage.CreateId(),
-                "Layer 1",
+                "Lớp 1",
                 strokes ?? new StrokeCollection(),
                 loadError: loadError));
         }
@@ -123,6 +126,21 @@ public sealed class NotebookPage : INotifyPropertyChanged
     }
 
     public string Id { get; }
+
+    internal bool NeedsLayerMigration { get; set; }
+
+    public bool IsFavorite
+    {
+        get => _isFavorite;
+        set
+        {
+            if (_isFavorite != value)
+            {
+                _isFavorite = value;
+                OnPropertyChanged();
+            }
+        }
+    }
 
     public string Title
     {
@@ -155,6 +173,8 @@ public sealed class NotebookPage : INotifyPropertyChanged
     {
         PaperStyle.Ruled => "Kẻ dòng",
         PaperStyle.Grid => "Ô ly",
+        PaperStyle.Dotted => "Chấm",
+        PaperStyle.Cornell => "Cornell",
         _ => "Trơn"
     };
 

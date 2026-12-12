@@ -11,6 +11,8 @@ public static class PaperRenderer
     private static readonly Pen RuledMarginPen = CreateFrozenPen("#F3C6C6", 1.0);
     private static readonly Pen GridMinorPen = CreateFrozenPen("#E2E8F0", 1.0);
     private static readonly Pen GridMajorPen = CreateFrozenPen("#CBD5E1", 1.0);
+    private static readonly Pen CornellDividerPen = CreateFrozenPen("#9FAFDB", 1.5);
+    private static readonly Brush DotGridBrush = CreateDotGridBrush();
 
     private static Pen CreateFrozenPen(string hex, double thickness)
     {
@@ -19,6 +21,25 @@ public static class PaperRenderer
         var pen = new Pen(brush, thickness);
         pen.Freeze();
         return pen;
+    }
+
+    private static Brush CreateDotGridBrush()
+    {
+        // One frozen vector tile for the canvas, thumbnails, and high-DPI exports.
+        var tile = new Rect(0, 0, 24, 24);
+        var dot = new GeometryDrawing(
+            new SolidColorBrush(Color.FromRgb(163, 181, 206)),
+            null, new EllipseGeometry(new Point(12, 12), 1.35, 1.35));
+        var brush = new DrawingBrush(dot)
+        {
+            Viewbox = tile,
+            ViewboxUnits = BrushMappingMode.Absolute,
+            Viewport = tile,
+            ViewportUnits = BrushMappingMode.Absolute,
+            TileMode = TileMode.Tile
+        };
+        brush.Freeze();
+        return brush;
     }
 
     public static void DrawPaper(DrawingContext dc, int width, int height, PaperStyle style)
@@ -34,6 +55,12 @@ public static class PaperRenderer
                 break;
             case PaperStyle.Grid:
                 DrawGridLines(dc, width, height);
+                break;
+            case PaperStyle.Dotted:
+                dc.DrawRectangle(DotGridBrush, null, new Rect(0, 0, width, height));
+                break;
+            case PaperStyle.Cornell:
+                DrawCornellLines(dc, width, height);
                 break;
         }
     }
@@ -100,5 +127,26 @@ public static class PaperRenderer
             var pen = row % majorEvery == 0 ? GridMajorPen : GridMinorPen;
             dc.DrawLine(pen, new Point(0, y), new Point(width, y));
         }
+    }
+
+    private static void DrawCornellLines(DrawingContext dc, int width, int height)
+    {
+        // Leave the title and cue column blank. Rule the notes and summary areas.
+        var header = Math.Round(height * 0.10) + 0.5;
+        var cue = Math.Round(width * 0.27) + 0.5;
+        var summary = Math.Round(height * 0.80) + 0.5;
+        const double spacing = 32;
+        for (var y = header + spacing; y < summary - 16; y += spacing)
+        {
+            dc.DrawLine(RuledLinePen, new Point(cue, y), new Point(width, y));
+        }
+        for (var y = summary + spacing; y < height - 16; y += spacing)
+        {
+            dc.DrawLine(RuledLinePen, new Point(0, y), new Point(width, y));
+        }
+
+        dc.DrawLine(CornellDividerPen, new Point(0, header), new Point(width, header));
+        dc.DrawLine(CornellDividerPen, new Point(cue, header), new Point(cue, summary));
+        dc.DrawLine(CornellDividerPen, new Point(0, summary), new Point(width, summary));
     }
 }

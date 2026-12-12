@@ -9,16 +9,29 @@ public enum ShapeKind
 {
     Line,
     Arrow,
-    Rectangle
+    Rectangle,
+    Ellipse,
+    Triangle
 }
 
 public static class ShapeStrokeBuilder
 {
-    public static List<Point> BuildPoints(ShapeKind kind, Point start, Point end, bool constrain = false)
+    public static List<Point> BuildPoints(ShapeKind kind, Point start, Point end, bool constrain = false, Rect? pageBounds = null)
     {
         if (constrain)
         {
             end = ApplyConstraint(kind, start, end);
+            if (pageBounds is { } bounds && !bounds.Contains(end))
+            {
+                // Scale the constrained vector uniformly to preserve the angle or aspect ratio.
+                var v = end - start;
+                var scale = 1.0;
+                if (v.X > 0) scale = Math.Min(scale, (bounds.Right - start.X) / v.X);
+                if (v.X < 0) scale = Math.Min(scale, (bounds.Left - start.X) / v.X);
+                if (v.Y > 0) scale = Math.Min(scale, (bounds.Bottom - start.Y) / v.Y);
+                if (v.Y < 0) scale = Math.Min(scale, (bounds.Top - start.Y) / v.Y);
+                end = start + v * scale;
+            }
         }
 
         return kind switch
@@ -26,6 +39,8 @@ public static class ShapeStrokeBuilder
             ShapeKind.Line => BuildSegmentPoints(start, end),
             ShapeKind.Arrow => BuildArrowPoints(start, end),
             ShapeKind.Rectangle => BuildRectanglePoints(start, end),
+            ShapeKind.Ellipse => BuildEllipsePoints(start, end),
+            ShapeKind.Triangle => BuildTrianglePoints(start, end),
             _ => BuildSegmentPoints(start, end)
         };
     }
@@ -36,9 +51,9 @@ public static class ShapeStrokeBuilder
         Point end,
         Color color,
         double thickness,
-        bool constrain = false)
+        bool constrain = false, Rect? pageBounds = null)
     {
-        var points = BuildPoints(kind, start, end, constrain);
+        var points = BuildPoints(kind, start, end, constrain, pageBounds);
         var stylusPoints = new StylusPointCollection(points.Count);
         foreach (var pt in points)
         {
@@ -64,6 +79,8 @@ public static class ShapeStrokeBuilder
         ShapeKind.Line => "Đường thẳng",
         ShapeKind.Arrow => "Mũi tên",
         ShapeKind.Rectangle => "Chữ nhật",
+        ShapeKind.Ellipse => "Elip",
+        ShapeKind.Triangle => "Tam giác",
         _ => "Hình"
     };
 
@@ -72,12 +89,13 @@ public static class ShapeStrokeBuilder
         var dx = end.X - start.X;
         var dy = end.Y - start.Y;
 
-        if (kind == ShapeKind.Rectangle)
+        if (kind is ShapeKind.Rectangle or ShapeKind.Ellipse or ShapeKind.Triangle)
         {
-            var side = Math.Max(Math.Abs(dx), Math.Abs(dy));
+            var aspect = kind == ShapeKind.Triangle ? Math.Sqrt(3) / 2 : 1.0;
+            var side = Math.Max(Math.Abs(dx), Math.Abs(dy) / aspect);
             return new Point(
                 start.X + (dx >= 0 ? side : -side),
-                start.Y + (dy >= 0 ? side : -side));
+                start.Y + (dy >= 0 ? side : -side) * aspect);
         }
 
         // Snap Line/Arrow to 15-degree increments (includes 0°, 45°, 90°)
@@ -104,16 +122,48 @@ public static class ShapeStrokeBuilder
 
     private static List<Point> BuildRectanglePoints(Point start, Point end)
     {
-        var p1 = new Point(Math.Min(start.X, end.X), Math.Min(start.Y, end.Y));
-        var p2 = new Point(Math.Max(start.X, end.X), Math.Min(start.Y, end.Y));
-        var p3 = new Point(Math.Max(start.X, end.X), Math.Max(start.Y, end.Y));
-        var p4 = new Point(Math.Min(start.X, end.X), Math.Max(start.Y, end.Y));
+        var bounds = new Rect(start, end);
+        return BuildPolygon(bounds.TopLeft, bounds.TopRight, bounds.BottomRight, bounds.BottomLeft);
+    }
 
-        var points = new List<Point>();
-        AppendSampledSegment(points, p1, p2, includeStart: true);
-        AppendSampledSegment(points, p2, p3, includeStart: false);
-        AppendSampledSegment(points, p3, p4, includeStart: false);
-        AppendSampledSegment(points, p4, p1, includeStart: false);
+    private static List<Point> BuildTrianglePoints(Point start, Point end)
+    {
+        var bounds = new Rect(start, end);
+        var apex = new Point((start.X + end.X) / 2, bounds.Top);
+        return BuildPolygon(apex, bounds.BottomRight, bounds.BottomLeft);
+    }
+
+    private static List<Point> BuildPolygon(params Point[] vertices)
+    {
+        var points = new List<Point> { vertices[0] };
+        for (var i = 0; i < vertices.Length; i++)
+        {
+            AppendSampledSegment(points, vertices[i], vertices[(i + 1) % vertices.Length], includeStart: false);
+        }
+        return points;
+    }
+
+    private static List<Point> BuildEllipsePoints(Point start, Point end)
+    {
+        var bounds = new Rect(start, end);
+        var rx = bounds.Width / 2;
+        var ry = bounds.Height / 2;
+        if (rx == 0 || ry == 0)
+        {
+            return BuildSegmentPoints(start, end);
+        }
+
+        // Sample whole quadrants so the preview and ink both reach every edge.
+        var quarterSteps = Math.Max(8, (int)Math.Ceiling(Math.PI / 2 * Math.Max(rx, ry) / 10));
+        var steps = 4 * quarterSteps;
+        var center = new Point(bounds.Left + rx, bounds.Top + ry);
+        var points = new List<Point>(steps + 1);
+        for (var i = 0; i < steps; i++)
+        {
+            var angle = Math.Tau * i / steps;
+            points.Add(new Point(center.X + rx * Math.Cos(angle), center.Y + ry * Math.Sin(angle)));
+        }
+        points.Add(points[0]);
         return points;
     }
 
@@ -156,10 +206,11 @@ public static class ShapeStrokeBuilder
         var steps = Math.Max(1, (int)Math.Ceiling(length / 16.0));
 
         var startIndex = includeStart ? 0 : 1;
-        for (var i = startIndex; i <= steps; i++)
+        for (var i = startIndex; i < steps; i++)
         {
             var t = (double)i / steps;
             output.Add(new Point(a.X + dx * t, a.Y + dy * t));
         }
+        output.Add(b);
     }
 }
