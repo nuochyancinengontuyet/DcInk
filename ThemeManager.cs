@@ -40,6 +40,14 @@ public static class ThemeManager
     public static AppThemePreference CurrentPreference { get; private set; } = AppThemePreference.System;
     public static bool IsDarkActive { get; private set; }
 
+    // Shared by button, swatch and scrollbar templates. Keyboard and pointer
+    // feedback stays visible even when Windows turns off animated transitions.
+    public static Duration HoverDuration => Transition(115);
+    public static Duration PressDuration => Transition(65);
+
+    private static Duration Transition(int milliseconds) =>
+        new(TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? milliseconds : 0));
+
     public static bool DetectWindowsDarkMode()
     {
         try
@@ -125,24 +133,24 @@ public static class ThemeManager
 
         if (isDark)
         {
-            SetBrush(resources, "WindowBackdropTintBrush", "#ED141621");
-            SetBrush(resources, "WorkspaceCanvasTintBrush", "#FF151720");
-            SetGradientBrush(resources, "SurfaceGlassBrush", "#F6242735", "#F6212431");
-            SetGradientBrush(resources, "SurfaceSidebarBrush", "#EF20222E", "#E81D1F2B");
-            SetGradientBrush(resources, "SurfaceCardBrush", "#FF272A39", "#FF272A39");
-            SetGradientBrush(resources, "SurfaceCardSelectedBrush", "#FF343351", "#FF343351");
-            SetGradientBrush(resources, "SurfaceControlBrush", "#D8252E44", "#C41A2133");
-            SetGradientBrush(resources, "SurfacePopupBrush", "#FF292C39", "#FF262936");
+            SetBrush(resources, "WindowBackdropTintBrush", "#F3131421");
+            SetBrush(resources, "WorkspaceCanvasTintBrush", "#FF141621");
+            SetGradientBrush(resources, "SurfaceGlassBrush", "#FC242633", "#FB212330");
+            SetGradientBrush(resources, "SurfaceSidebarBrush", "#F3202230", "#F21D1F2C");
+            SetBrush(resources, "SurfaceCardBrush", "#FF292C3C");
+            SetBrush(resources, "SurfaceCardSelectedBrush", "#FF363455");
+            SetBrush(resources, "SurfaceControlBrush", "#FF252938");
+            SetBrush(resources, "SurfacePopupBrush", "#FF282B3A");
             SetGradientBrush(resources, "GlassRimBorderBrush", "#28FFFFFF", "#20FFFFFF");
             SetBrush(resources, "BorderSubtleBrush", "#36FFFFFF");
             SetBrush(resources, "BorderCardBrush", "#28FFFFFF");
             SetBrush(resources, "TextPrimaryBrush", "#FFF5F7FC");
-            SetBrush(resources, "TextSecondaryBrush", "#FFA3B0C6");
-            SetBrush(resources, "HoverBrush", "#24FFFFFF");
-            SetGradientBrush(resources, "ActiveToolBrush", "#FF766BE7", "#FF5549D1");
-            SetBrush(resources, "AccentBrush", "#FF8579FC");
-            SetBrush(resources, "AccentSoftBrush", "#426E63DA");
-            SetBrush(resources, "AccentBorderBrush", "#FFACA4FF");
+            SetBrush(resources, "TextSecondaryBrush", "#FFB6BCD2");
+            SetBrush(resources, "HoverBrush", "#2BBEBBFF");
+            SetGradientBrush(resources, "ActiveToolBrush", "#FF7063E5", "#FF584ACA");
+            SetBrush(resources, "AccentBrush", "#FF978EFF");
+            SetBrush(resources, "AccentSoftBrush", "#406E63DA");
+            SetBrush(resources, "AccentBorderBrush", "#FFB8B1FF");
             SetBrush(resources, "ActiveToolForegroundBrush", "#FFFFFFFF");
             SetBrush(resources, "DividerBrush", "#26FFFFFF");
             SetBrush(resources, "SliderTrackBrush", "#38FFFFFF");
@@ -153,24 +161,24 @@ public static class ThemeManager
         }
         else
         {
-            SetBrush(resources, "WindowBackdropTintBrush", "#E9F7F8FC");
-            SetBrush(resources, "WorkspaceCanvasTintBrush", "#FFEDF0F6");
-            SetGradientBrush(resources, "SurfaceGlassBrush", "#FCFFFFFF", "#F8FEFEFF");
-            SetGradientBrush(resources, "SurfaceSidebarBrush", "#F9FFFFFF", "#F0FAFBFF");
-            SetGradientBrush(resources, "SurfaceCardBrush", "#FFFFFFFF", "#FFFFFFFF");
-            SetGradientBrush(resources, "SurfaceCardSelectedBrush", "#FFF0EEFF", "#FFEFEDFF");
-            SetGradientBrush(resources, "SurfaceControlBrush", "#FFF9FAFE", "#FFF6F7FD");
-            SetGradientBrush(resources, "SurfacePopupBrush", "#FFFFFFFF", "#FFFDFDFF");
+            SetBrush(resources, "WindowBackdropTintBrush", "#F3F9FAFF");
+            SetBrush(resources, "WorkspaceCanvasTintBrush", "#FFECEFF6");
+            SetBrush(resources, "SurfaceGlassBrush", "#FCFFFFFF");
+            SetGradientBrush(resources, "SurfaceSidebarBrush", "#F9FCFDFF", "#F5F6F7FD");
+            SetBrush(resources, "SurfaceCardBrush", "#FFFFFFFF");
+            SetBrush(resources, "SurfaceCardSelectedBrush", "#FFEDEBFF");
+            SetBrush(resources, "SurfaceControlBrush", "#FFF5F6FC");
+            SetBrush(resources, "SurfacePopupBrush", "#FFFFFFFF");
             SetGradientBrush(resources, "GlassRimBorderBrush", "#200F172A", "#270F172A");
             SetBrush(resources, "BorderSubtleBrush", "#240F172A");
             SetBrush(resources, "BorderCardBrush", "#1E0F172A");
             SetBrush(resources, "TextPrimaryBrush", "#FF202234");
-            SetBrush(resources, "TextSecondaryBrush", "#FF63687F");
-            SetBrush(resources, "HoverBrush", "#140F172A");
-            SetGradientBrush(resources, "ActiveToolBrush", "#FF7362ED", "#FF5845D9");
-            SetBrush(resources, "AccentBrush", "#FF5F4ADB");
-            SetBrush(resources, "AccentSoftBrush", "#195F4ADB");
-            SetBrush(resources, "AccentBorderBrush", "#FF6855DD");
+            SetBrush(resources, "TextSecondaryBrush", "#FF596079");
+            SetBrush(resources, "HoverBrush", "#226154DF");
+            SetGradientBrush(resources, "ActiveToolBrush", "#FF6B5FE6", "#FF5548D1");
+            SetBrush(resources, "AccentBrush", "#FF6154DF");
+            SetBrush(resources, "AccentSoftBrush", "#196154DF");
+            SetBrush(resources, "AccentBorderBrush", "#FF574ACC");
             SetBrush(resources, "ActiveToolForegroundBrush", "#FFFFFFFF");
             SetBrush(resources, "DividerBrush", "#1D0F172A");
             SetBrush(resources, "SliderTrackBrush", "#270F172A");

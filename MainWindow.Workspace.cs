@@ -7,6 +7,11 @@ namespace DcInk;
 
 public partial class MainWindow
 {
+    private readonly AppendGesture _appendGesture = new();
+    private int? _touchId;
+    private bool _releaseToAppend;
+    private bool AutoAppendEnabled => _continuous && AutoAppend.IsChecked == true;
+    private bool IsAtEnd => CanvasScrollViewer.VerticalOffset >= CanvasScrollViewer.ScrollableHeight - 1;
     private Point? _panOrigin;
     private Vector _initialOffsets;
     private MouseButton _panButton;
@@ -54,51 +59,148 @@ public partial class MainWindow
         ApplyDrawingAttributes();
     }
 
-    private void Viewport_MouseDown(object sender, MouseButtonEventArgs e)
+    private void CanvasScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (_panOrigin is not null || _isDrawingShape ||
-            (e.ChangedButton != MouseButton.Middle && !(_currentTool == ToolMode.Pan && e.ChangedButton == MouseButton.Left)) ||
-            e.OriginalSource is not Visual source || FindVisualParent<ScrollBar>(source) is not null)
+        if (IsEditing || _panOrigin is not null) { e.Handled = true; return; }
+        if (Keyboard.Modifiers == ModifierKeys.Control)
         {
+            var step = e.Delta > 0 ? 0.1 : -0.1;
+            SetZoom(_zoomFactor + step, isFitToPage: false, e.GetPosition(CanvasScrollViewer));
+            e.Handled = true;
+        }
+        else if (Keyboard.Modifiers == ModifierKeys.None && e.Delta != 0)
+        {
+            BrowseBy(-e.Delta * 0.9);
+            e.Handled = true;
+        }
+    }
+
+    private void BrowseBy(double delta)
+    {
+        if (IsEditing || _panOrigin is not null) return;
+        var current = _scrolling ? _scrollTarget : CanvasScrollViewer.VerticalOffset;
+        var end = CanvasScrollViewer.ScrollableHeight;
+        if (AutoAppendEnabled && _appendGesture.Wheel(delta, IsAtEnd && current >= end - 1, Environment.TickCount64))
+        {
+            AppendAtEnd();
             return;
         }
 
+        var target = Math.Clamp(current + delta, 0, end);
+        if (target != current) ScrollSmoothly(target, navigate: false);
+    }
+
+    private void AppendAtEnd()
+    {
+        _appendGesture.Hold(Environment.TickCount64);
+        CreateNewPage(atEnd: true);
+    }
+
+    private void EndOfBook_Click(object sender, RoutedEventArgs e) => AppendAtEnd();
+
+    private void UpdateAppendHint()
+    {
+        AppendHint.Text = _releaseToAppend ? "Thả để thêm trang" :
+            AutoAppendEnabled ? "Cuộn xuống để thêm trang" : "Thêm trang mới";
+    }
+
+    private static bool IsControlHit(object source) =>
+        source is not Visual visual || visual is ButtonBase or ScrollBar ||
+        FindVisualParent<ScrollBar>(visual) is not null || FindVisualParent<ButtonBase>(visual) is not null;
+
+    private void Viewport_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        StopScrolling();
+        if (_panOrigin is not null || IsEditing || IsControlHit(e.OriginalSource) ||
+            (e.ChangedButton != MouseButton.Middle && !(_currentTool == ToolMode.Pan && e.ChangedButton == MouseButton.Left)))
+            return;
         if (!CanvasScrollViewer.CaptureMouse()) return;
-        _panOrigin = e.GetPosition(CanvasScrollViewer);
-        _initialOffsets = new Vector(CanvasScrollViewer.HorizontalOffset, CanvasScrollViewer.VerticalOffset);
         _panButton = e.ChangedButton;
-        CanvasScrollViewer.Cursor = Cursors.SizeAll;
+        StartPan(e.GetPosition(CanvasScrollViewer));
         e.Handled = true;
+    }
+
+    private void StartPan(Point origin)
+    {
+        _panOrigin = origin;
+        _initialOffsets = new Vector(CanvasScrollViewer.HorizontalOffset, CanvasScrollViewer.VerticalOffset);
+        CanvasScrollViewer.Cursor = Cursors.SizeAll;
+    }
+
+    private void MovePan(Point position)
+    {
+        if (_panOrigin is not { } origin) return;
+        var offset = _initialOffsets - (position - origin);
+        CanvasScrollViewer.ScrollToHorizontalOffset(offset.X);
+        CanvasScrollViewer.ScrollToVerticalOffset(offset.Y);
+        var release = AutoAppendEnabled && offset.Y - CanvasScrollViewer.ScrollableHeight >= AppendGesture.Threshold;
+        if (_releaseToAppend == release) return;
+        _releaseToAppend = release;
+        UpdateAppendHint();
     }
 
     private void Viewport_MouseMove(object sender, MouseEventArgs e)
     {
-        if (_panOrigin is not { } origin) return;
-
-        var offset = _initialOffsets - (e.GetPosition(CanvasScrollViewer) - origin);
-        CanvasScrollViewer.ScrollToHorizontalOffset(offset.X);
-        CanvasScrollViewer.ScrollToVerticalOffset(offset.Y);
+        if (_panOrigin is null || _touchId is not null) return;
+        MovePan(e.GetPosition(CanvasScrollViewer));
         e.Handled = true;
     }
 
     private void Viewport_MouseUp(object sender, MouseButtonEventArgs e)
     {
-        if (_panOrigin is null || e.ChangedButton != _panButton) return;
-        EndPan();
+        if (_panOrigin is null || _touchId is not null || e.ChangedButton != _panButton) return;
+        EndPan(commit: true);
         e.Handled = true;
     }
 
     private void Viewport_LostMouseCapture(object sender, MouseEventArgs e)
     {
-        if (_panOrigin is not null && !CanvasScrollViewer.IsMouseCaptured) EndPan();
+        if (_panOrigin is not null && _touchId is null && !CanvasScrollViewer.IsMouseCaptured) EndPan();
         if (_isDrawingShape && !DrawingCanvas.IsMouseCaptured) CancelShapePreview();
     }
 
-    private void EndPan()
+    // In continuous mode a finger pans the notebook; a pen continues to draw.
+    private void Viewport_TouchDown(object sender, TouchEventArgs e)
     {
+        if (!_continuous || IsControlHit(e.OriginalSource)) return;
+        e.Handled = true;
+        if (_panOrigin is not null || IsEditing) return;
+        StopScrolling();
+        if (!CanvasScrollViewer.CaptureTouch(e.TouchDevice)) return;
+        _touchId = e.TouchDevice.Id;
+        StartPan(e.GetTouchPoint(CanvasScrollViewer).Position);
+    }
+
+    private void Viewport_TouchMove(object sender, TouchEventArgs e)
+    {
+        if (_touchId != e.TouchDevice.Id) return;
+        MovePan(e.GetTouchPoint(CanvasScrollViewer).Position);
+        e.Handled = true;
+    }
+
+    private void Viewport_TouchUp(object sender, TouchEventArgs e)
+    {
+        if (_touchId != e.TouchDevice.Id) return;
+        EndPan(commit: true);
+        e.Handled = true;
+    }
+
+    private void Viewport_LostTouchCapture(object sender, TouchEventArgs e)
+    {
+        if (_touchId == e.TouchDevice.Id) EndPan();
+    }
+
+    private void EndPan(bool commit = false)
+    {
+        var append = commit && _releaseToAppend;
+        _releaseToAppend = false;
         _panOrigin = null;
+        _touchId = null;
         CanvasScrollViewer.Cursor = null;
+        CanvasScrollViewer.ReleaseAllTouchCaptures();
         if (CanvasScrollViewer.IsMouseCaptured) CanvasScrollViewer.ReleaseMouseCapture();
+        UpdateAppendHint();
+        if (append) AppendAtEnd();
     }
 
     private void ColorPicker_Click(object sender, RoutedEventArgs e)
@@ -126,6 +228,9 @@ public partial class MainWindow
             Ctrl + Z    Hoàn tác          Ctrl + Y    Làm lại
 
             SỔ TRANG
+            F8    Từng trang / Cuộn dọc
+            PageUp / PageDown    Cuộn lên / xuống trong sổ
+            Cuộn qua cuối sổ hoặc kéo lên rồi thả để thêm trang
             Ctrl + F    Tìm trang       Ctrl + N    Trang mới
             Ctrl + D    Nhân bản        F2    Đổi tên
             Ctrl + PageUp / PageDown    Chuyển trang

@@ -21,7 +21,6 @@ public partial class MainWindow : Window
     private const int PageHeight = 840;
     private const double MinZoom = 0.25;
     private const double MaxZoom = 2.50;
-    private const double FitPadding = 40.0;
 
     private enum ToolMode
     {
@@ -83,7 +82,10 @@ public partial class MainWindow : Window
         };
         _autoSaveTimer.Tick += AutoSaveTimer_Tick;
 
+        _pages.CollectionChanged += Pages_CollectionChanged;
         PageListBox.ItemsSource = _pages;
+        (_continuous ? ContinuousMode : SingleMode).IsChecked = true;
+        UpdateModeControls(animate: false);
 
         LoadNotebook();
         SyncControlsToCurrentTool();
@@ -119,6 +121,7 @@ public partial class MainWindow : Window
 
     private void Window_Closed(object? sender, EventArgs e)
     {
+        StopScrolling();
         SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;
         SaveWorkspacePreferences();
     }
@@ -173,6 +176,7 @@ public partial class MainWindow : Window
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         ApplyFitToPage();
+        RevealCurrentPage(animate: false);
         UpdateToolIndicator(animate: false);
 
         if (_pendingLoadErrors.Count == 0)
@@ -226,20 +230,22 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SwitchToPage(NotebookPage targetPage, bool markManifestDirty = true)
+    private void SwitchToPage(NotebookPage targetPage, bool markManifestDirty = true, bool reveal = true)
     {
         if (ReferenceEquals(_currentPage, targetPage))
         {
+            if (reveal) RevealCurrentPage();
             return;
         }
 
         CancelShapePreview();
+        _pendingTransformChange = null;
         _isSwitchingPage = true;
         try
         {
             if (_currentPage is not null)
             {
-                DrawingCanvas.Select(new StrokeCollection());
+                ClearInkSelection();
                 DetachActiveLayer();
                 if (_dirtyThumbnailPageIds.Contains(_currentPage.Id))
                 {
@@ -248,6 +254,7 @@ public partial class MainWindow : Window
             }
 
             _currentPage = targetPage;
+            _activeSurface = GetSurface(targetPage);
             PageHeading.DataContext = targetPage;
             LayerListBox.ItemsSource = _currentPage.Layers;
             AttachActiveLayer(_currentPage.ActiveLayer);
@@ -271,18 +278,17 @@ public partial class MainWindow : Window
         }
 
         ApplyCurrentPagePaper();
+        if (reveal) RevealCurrentPage();
         UpdateHistoryButtons();
         UpdateStatusBar();
     }
 
     private void ApplyCurrentPagePaper()
     {
-        if (_currentPage is null || PaperBackgroundLayer is null)
+        if (_currentPage is null)
         {
             return;
         }
-
-        PaperBackgroundLayer.Background = PaperRenderer.CreatePaperBrush(PageWidth, PageHeight, _currentPage.PaperStyle);
 
         _isUpdatingPaperControl = true;
         try
@@ -324,6 +330,7 @@ public partial class MainWindow : Window
         }
 
         _currentPage.PaperStyle = style;
+        _activeSurface.Paper.Background = PaperRenderer.CreatePaperBrush(PageWidth, PageHeight, style);
         ApplyCurrentPagePaper();
         RefreshPageThumbnail(_currentPage);
         _manifestDirty = true;
@@ -364,8 +371,7 @@ public partial class MainWindow : Window
             }
 
             _attachedLayer = layer;
-            DrawingCanvas.Select(new StrokeCollection());
-            DrawingCanvas.Strokes = layer.Strokes;
+            ClearInkSelection();
             layer.Strokes.StrokesChanged += Strokes_StrokesChanged;
 
             if (LayerListBox is not null && !ReferenceEquals(LayerListBox.SelectedItem, layer))
@@ -404,66 +410,7 @@ public partial class MainWindow : Window
         LayerOpacityValueText.Text = $"{pct:0}%";
     }
 
-    private void RebuildLayerVisuals()
-    {
-        if (_currentPage is null || BelowLayersHost is null || AboveLayersHost is null || DrawingCanvas is null)
-        {
-            return;
-        }
-
-        BelowLayersHost.Children.Clear();
-        AboveLayersHost.Children.Clear();
-
-        var layers = _currentPage.Layers;
-        var activeLayer = _currentPage.ActiveLayer;
-        var activeIndex = layers.IndexOf(activeLayer);
-        if (activeIndex < 0)
-        {
-            return;
-        }
-
-        // Render layers below the active layer (bottom-to-top: last index up to activeIndex + 1)
-        for (var i = layers.Count - 1; i > activeIndex; i--)
-        {
-            var layer = layers[i];
-            if (!layer.IsVisible)
-            {
-                continue;
-            }
-
-            BelowLayersHost.Children.Add(new InkPresenter
-            {
-                Width = PageWidth,
-                Height = PageHeight,
-                Strokes = layer.Strokes,
-                Opacity = layer.Opacity,
-                IsHitTestVisible = false
-            });
-        }
-
-        // Active layer sits in DrawingCanvas
-        DrawingCanvas.Opacity = activeLayer.IsVisible ? activeLayer.Opacity : 0.0;
-        DrawingCanvas.IsHitTestVisible = activeLayer.IsVisible && !activeLayer.IsLocked;
-
-        // Render layers above the active layer (bottom-to-top: activeIndex - 1 down to 0)
-        for (var i = activeIndex - 1; i >= 0; i--)
-        {
-            var layer = layers[i];
-            if (!layer.IsVisible)
-            {
-                continue;
-            }
-
-            AboveLayersHost.Children.Add(new InkPresenter
-            {
-                Width = PageWidth,
-                Height = PageHeight,
-                Strokes = layer.Strokes,
-                Opacity = layer.Opacity,
-                IsHitTestVisible = false
-            });
-        }
-    }
+    private void RebuildLayerVisuals() => _activeSurface.SyncLayers();
 
     private void UpdateLayerButtons()
     {
@@ -488,9 +435,7 @@ public partial class MainWindow : Window
         }
 
         if (!_updatingFocus) FocusButton.IsChecked = false;
-        LayerSidebarBorder.Visibility = LayerPanelToggleButton.IsChecked == true
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        AnimatePanel(LayerSidebarBorder, LayerPanelToggleButton.IsChecked == true);
     }
 
     private void LayerListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1219,7 +1164,7 @@ public partial class MainWindow : Window
 
     private void AddPageButton_Click(object sender, RoutedEventArgs e) => CreateNewPage();
 
-    private void CreateNewPage()
+    private void CreateNewPage(bool atEnd = false)
     {
         var nextNumber = _pages.Count + 1;
         var title = $"Trang {nextNumber}";
@@ -1229,7 +1174,7 @@ public partial class MainWindow : Window
             title = $"Trang {nextNumber}";
         }
 
-        var inheritedPaper = _currentPage?.PaperStyle ?? PaperStyle.Plain;
+        var inheritedPaper = (atEnd ? _pages.LastOrDefault() : _currentPage)?.PaperStyle ?? PaperStyle.Plain;
         var newPage = new NotebookPage(NotebookStorage.CreatePageId(), title, paperStyle: inheritedPaper);
         RefreshPageThumbnail(newPage);
         _pages.Add(newPage);
@@ -1322,6 +1267,7 @@ public partial class MainWindow : Window
         }
         else
         {
+            RevealCurrentPage(animate: false);
             UpdateStatusBar();
         }
 
@@ -1402,68 +1348,47 @@ public partial class MainWindow : Window
 
     private void ApplyDrawingAttributes()
     {
-        if (DrawingCanvas is null)
-        {
-            return;
-        }
+        if (_currentPage is null) return;
 
         UpdateShapeButtonAppearance();
         CurrentInk.Fill = new SolidColorBrush(_currentTool == ToolMode.Highlighter ? _highlighterColor : _penColor);
         SizePanel.IsEnabled = _currentTool is ToolMode.Pen or ToolMode.Highlighter or ToolMode.Shape or ToolMode.PointEraser;
         SizePanel.Opacity = SizePanel.IsEnabled ? 1 : 0.45;
         if (_currentTool != ToolMode.Shape && _isDrawingShape) CancelShapePreview();
-        DrawingCanvas.UseCustomCursor = _currentTool is ToolMode.Pan or ToolMode.Shape;
-        if (_currentTool == ToolMode.Pan)
+        foreach (var sheet in _surfaces.Values) ConfigureEditor(sheet.Ink);
+        UpdateStatusBar();
+    }
+
+    private void ConfigureEditor(InkCanvas canvas)
+    {
+        if (_currentTool != ToolMode.Select && canvas.GetSelectedStrokes().Count > 0)
+            canvas.Select(new StrokeCollection());
+        canvas.UseCustomCursor = _currentTool is ToolMode.Pan or ToolMode.Shape;
+        canvas.Cursor = _currentTool switch
         {
-            DrawingCanvas.Select(new StrokeCollection());
-            DrawingCanvas.EditingMode = InkCanvasEditingMode.None;
-            DrawingCanvas.Cursor = Cursors.Hand;
-            UpdateStatusBar();
-            return;
-        }
-
-        if (_currentTool == ToolMode.Select)
+            ToolMode.Pan => Cursors.Hand,
+            ToolMode.Shape => Cursors.Cross,
+            _ => Cursors.Arrow
+        };
+        canvas.EditingMode = _currentTool switch
         {
-            DrawingCanvas.EditingMode = InkCanvasEditingMode.Select;
-            DrawingCanvas.Cursor = Cursors.Arrow;
-            UpdateStatusBar();
-            return;
-        }
-
-        if (_currentTool == ToolMode.Shape)
-        {
-            DrawingCanvas.Select(new StrokeCollection());
-            DrawingCanvas.EditingMode = InkCanvasEditingMode.None;
-            DrawingCanvas.Cursor = Cursors.Cross;
-            UpdateStatusBar();
-            return;
-        }
-
-        DrawingCanvas.Select(new StrokeCollection());
-        DrawingCanvas.Cursor = Cursors.Arrow;
-
-        if (_currentTool == ToolMode.StrokeEraser)
-        {
-            DrawingCanvas.EditingMode = InkCanvasEditingMode.EraseByStroke;
-            UpdateStatusBar();
-            return;
-        }
-
+            ToolMode.Pan or ToolMode.Shape => InkCanvasEditingMode.None,
+            ToolMode.Select => InkCanvasEditingMode.Select,
+            ToolMode.StrokeEraser => InkCanvasEditingMode.EraseByStroke,
+            ToolMode.PointEraser => InkCanvasEditingMode.EraseByPoint,
+            _ => InkCanvasEditingMode.Ink
+        };
         if (_currentTool == ToolMode.PointEraser)
         {
-            DrawingCanvas.EraserShape = new EllipseStylusShape(_eraserSize, _eraserSize);
-            DrawingCanvas.EditingMode = InkCanvasEditingMode.EraseByPoint;
-            UpdateStatusBar();
-            return;
+            canvas.EraserShape = new EllipseStylusShape(_eraserSize, _eraserSize);
         }
-
-        DrawingCanvas.EditingMode = InkCanvasEditingMode.Ink;
+        if (canvas.EditingMode != InkCanvasEditingMode.Ink) return;
 
         var isHighlighter = _currentTool == ToolMode.Highlighter;
         var size = isHighlighter ? _highlighterSize : _penSize;
         var color = isHighlighter ? _highlighterColor : _penColor;
 
-        DrawingCanvas.DefaultDrawingAttributes = new DrawingAttributes
+        canvas.DefaultDrawingAttributes = new DrawingAttributes
         {
             Color = color,
             Width = isHighlighter ? size * 0.6 : size,
@@ -1473,8 +1398,6 @@ public partial class MainWindow : Window
             IsHighlighter = isHighlighter,
             StylusTip = isHighlighter ? StylusTip.Rectangle : StylusTip.Ellipse
         };
-
-        UpdateStatusBar();
     }
 
     private void SyncControlsToCurrentTool()
@@ -1632,7 +1555,7 @@ public partial class MainWindow : Window
         var targetX = position.X;
         var targetWidth = target.ActualWidth;
 
-        if (!animate)
+        if (!animate || !SystemParameters.ClientAreaAnimation)
         {
             ToolIndicatorTransform.BeginAnimation(TranslateTransform.XProperty, null);
             ActiveToolIndicator.BeginAnimation(WidthProperty, null);
@@ -1745,7 +1668,7 @@ public partial class MainWindow : Window
             DrawingCanvas.ReleaseMouseCapture();
         }
 
-        if (ShapePreviewLine is not null)
+        if (_currentPage is not null)
         {
             ShapePreviewLine.Visibility = Visibility.Collapsed;
             ShapePreviewLine.Points.Clear();
@@ -1783,7 +1706,7 @@ public partial class MainWindow : Window
         _pendingTransformChange = new StrokeTransformChange(_currentPage!.ActiveLayer, selected, forward, inverse);
     }
 
-    private void DrawingCanvas_SelectionMoved(object sender, EventArgs e)
+    private void DrawingCanvas_SelectionMoved(object? sender, EventArgs e)
     {
         CommitPendingTransformChange();
     }
@@ -1824,7 +1747,7 @@ public partial class MainWindow : Window
         _pendingTransformChange = new StrokeTransformChange(_currentPage!.ActiveLayer, selected, forward, inverse);
     }
 
-    private void DrawingCanvas_SelectionResized(object sender, EventArgs e)
+    private void DrawingCanvas_SelectionResized(object? sender, EventArgs e)
     {
         CommitPendingTransformChange();
     }
@@ -1877,7 +1800,7 @@ public partial class MainWindow : Window
 
     private void SizeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (DrawingCanvas is null || SizeValueText is null)
+        if (_currentPage is null || SizeValueText is null)
         {
             return;
         }
@@ -1916,7 +1839,7 @@ public partial class MainWindow : Window
         }
 
         var action = _currentPage.UndoStack.Pop();
-        DrawingCanvas.Select(new StrokeCollection());
+        ClearInkSelection();
 
         _isApplyingHistory = true;
         try
@@ -1945,7 +1868,7 @@ public partial class MainWindow : Window
         }
 
         var action = _currentPage.RedoStack.Pop();
-        DrawingCanvas.Select(new StrokeCollection());
+        ClearInkSelection();
 
         _isApplyingHistory = true;
         try
@@ -1995,6 +1918,9 @@ public partial class MainWindow : Window
             return;
         }
 
+        ContinuousMenu.IsChecked = _continuous;
+        AutoAppendMenu.IsEnabled = _continuous;
+        AutoAppendMenu.IsChecked = AutoAppend.IsChecked == true;
         OverflowClearMenuItem.IsEnabled = ClearButton.IsEnabled;
 
         if (OverflowPaperMenuItem is not null && _currentPage is not null)
@@ -2026,6 +1952,10 @@ public partial class MainWindow : Window
     {
         var width = e.NewSize.Width;
         // Keep the tools and both panel toggles accessible at the minimum window size.
+        SingleCaption.Visibility = ContinuousCaption.Visibility = width < 1140 ? Visibility.Collapsed : Visibility.Visible;
+        HeadingTitle.MaxWidth = Math.Max(70, Math.Min(236, width / 2 - 320));
+        SaveStatusText.MaxWidth = width < 920 ? 86 : width < 1180 ? 142 : 172;
+        ModeSwitcher.Margin = width < 1140 ? new Thickness(0, 0, 115, 0) : new Thickness(0);
         var compact = width < 1180;
         Resources["ToolWidth"] = width < 910 ? 34.0 : compact ? 42.0 : width < 1280 ? 59.0 : 66.0;
         Resources["ToolLabels"] = compact ? Visibility.Collapsed : Visibility.Visible;
@@ -2034,7 +1964,8 @@ public partial class MainWindow : Window
         var showClear = width >= 1060 ? Visibility.Visible : Visibility.Collapsed;
         ClearButton.Visibility = ActionsDivider.Visibility = showClear;
         Swatches.Visibility = width < 875 ? Visibility.Collapsed : Visibility.Visible;
-        PressureStatusText.Visibility = width < 950 ? Visibility.Collapsed : Visibility.Visible;
+        PressureStatusText.Visibility = width < 1100 ? Visibility.Collapsed : Visibility.Visible;
+        StrokeCountText.Visibility = width < 870 ? Visibility.Collapsed : Visibility.Visible;
         foreach (var button in Swatches.Children.OfType<RadioButton>())
         {
             button.Width = button.Height = width < 980 ? 21 : 27;
@@ -2154,45 +2085,22 @@ public partial class MainWindow : Window
         }
 
         if (!_updatingFocus) FocusButton.IsChecked = false;
-        PageSidebarBorder.Visibility = SidebarToggleButton.IsChecked == true
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        AnimatePanel(PageSidebarBorder, SidebarToggleButton.IsChecked == true);
     }
 
-    private void CanvasScrollViewer_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void FitPageButton_Click(object sender, RoutedEventArgs e) => FitCurrentPage();
+
+    private void FitCurrentPage()
     {
-        if (_isFitToPage)
-        {
-            ApplyFitToPage();
-        }
+        ApplyFitToPage();
+        RevealCurrentPage();
     }
-
-    private void CanvasScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
-    {
-        if (Keyboard.Modifiers != ModifierKeys.Control)
-        {
-            return;
-        }
-
-        // Keep the same ink under the pointer when scroll space is available.
-        var anchor = e.GetPosition(DrawingCanvas);
-        var pointer = e.GetPosition(CanvasScrollViewer);
-        var step = e.Delta > 0 ? 0.1 : -0.1;
-        SetZoom(_zoomFactor + step, isFitToPage: false);
-        CanvasScrollViewer.UpdateLayout();
-        var drift = DrawingCanvas.TranslatePoint(anchor, CanvasScrollViewer) - pointer;
-        CanvasScrollViewer.ScrollToHorizontalOffset(CanvasScrollViewer.HorizontalOffset + drift.X);
-        CanvasScrollViewer.ScrollToVerticalOffset(CanvasScrollViewer.VerticalOffset + drift.Y);
-        e.Handled = true;
-    }
-
-    private void FitPageButton_Click(object sender, RoutedEventArgs e) => ApplyFitToPage();
 
     private void ResetZoomButton_Click(object sender, RoutedEventArgs e) => SetZoom(1.0, isFitToPage: false);
 
     private void ZoomSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_isUpdatingZoomControl || PageZoomTransform is null)
+        if (_isUpdatingZoomControl || _currentPage is null)
         {
             return;
         }
@@ -2202,34 +2110,18 @@ public partial class MainWindow : Window
 
     private void ApplyFitToPage()
     {
-        if (CanvasScrollViewer is null || PageZoomTransform is null)
-        {
-            return;
-        }
-
-        var availableWidth = CanvasScrollViewer.ActualWidth - FitPadding;
-        var availableHeight = CanvasScrollViewer.ActualHeight - FitPadding;
-        if (availableWidth <= 0 || availableHeight <= 0)
-        {
-            return;
-        }
-
-        var fitScale = Math.Min(availableWidth / PageWidth, availableHeight / PageHeight);
-        SetZoom(fitScale, isFitToPage: true);
+        if (_currentPage is null || CanvasScrollViewer.ActualWidth < 1 || CanvasScrollViewer.ActualHeight < 1) return;
+        var width = CanvasScrollViewer.ActualWidth - 2 * PageLayout.Margin - (_continuous ? 18 : 2);
+        var height = CanvasScrollViewer.ActualHeight - 2 * PageLayout.Margin - (_continuous ? PageLayout.EndSpace : 0) - 2;
+        SetZoom(Math.Min(width / PageWidth, height / PageHeight), isFitToPage: true);
     }
 
-    private void SetZoom(double zoomFactor, bool isFitToPage)
+    private void SetZoom(double zoomFactor, bool isFitToPage, Point? pointer = null)
     {
-        if (PageZoomTransform is null || ZoomSlider is null || ZoomValueText is null)
-        {
-            return;
-        }
-
+        if (_currentPage is null || CanvasScrollViewer is null) return;
         _isFitToPage = isFitToPage;
         _zoomFactor = Math.Clamp(zoomFactor, MinZoom, MaxZoom);
-
-        PageZoomTransform.ScaleX = _zoomFactor;
-        PageZoomTransform.ScaleY = _zoomFactor;
+        ResizeDeck(pointer);
 
         var percent = Math.Round(_zoomFactor * 100.0);
         _isUpdatingZoomControl = true;
@@ -2261,6 +2153,7 @@ public partial class MainWindow : Window
     {
         // F10 normally arrives as a system key for activating the menu bar.
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (IsEditing && !_isDrawingShape && e.Key != Key.Escape) return;
         if (_isDrawingShape && e.Key is not (Key.LeftShift or Key.RightShift or Key.Escape))
         {
             CancelShapePreview();
@@ -2308,7 +2201,7 @@ public partial class MainWindow : Window
                     return;
                 case Key.D0:
                 case Key.NumPad0:
-                    ApplyFitToPage();
+                    FitCurrentPage();
                     e.Handled = true;
                     return;
                 case Key.D1:
@@ -2338,6 +2231,16 @@ public partial class MainWindow : Window
         {
             switch (key)
             {
+                case Key.F8:
+                    TogglePageMode();
+                    e.Handled = true;
+                    return;
+                case Key.PageDown when _continuous:
+                case Key.PageUp when _continuous:
+                    if (!e.IsRepeat || key == Key.PageUp || !IsAtEnd)
+                        BrowseBy((key == Key.PageDown ? 1 : -1) * CanvasScrollViewer.ViewportHeight * 0.88);
+                    e.Handled = true;
+                    return;
                 case Key.F1:
                     ShowShortcuts();
                     e.Handled = true;

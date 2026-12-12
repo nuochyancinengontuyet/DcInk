@@ -9,7 +9,8 @@ public partial class MainWindow
     // Keep optional workspace settings independent from the notebook and ink files.
     private sealed record Preferences(
         AppThemePreference Theme, bool ShowPages, bool ShowLayers,
-        int PenColor, int MarkerColor, double PenSize, double MarkerSize, double EraserSize);
+        int PenColor, int MarkerColor, double PenSize, double MarkerSize, double EraserSize,
+        bool Continuous = true, bool AutoAppend = true);
 
     private static string PreferencesFile => Path.Combine(NotebookStorage.DefaultDataDirectory, "workspace.json");
 
@@ -38,6 +39,8 @@ public partial class MainWindow
             _penSize = preferences.PenSize;
             _highlighterSize = preferences.MarkerSize;
             _eraserSize = preferences.EraserSize;
+            _continuous = preferences.Continuous;
+            AutoAppend.IsChecked = preferences.AutoAppend;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -53,7 +56,8 @@ public partial class MainWindow
             ThemeManager.CurrentPreference,
             focused ? _restorePages : SidebarToggleButton.IsChecked == true,
             focused ? _restoreLayers : LayerPanelToggleButton.IsChecked == true,
-            Rgb(_penColor), Rgb(_highlighterColor), _penSize, _highlighterSize, _eraserSize);
+            Rgb(_penColor), Rgb(_highlighterColor), _penSize, _highlighterSize, _eraserSize,
+            _continuous, AutoAppend.IsChecked == true);
         try
         {
             Directory.CreateDirectory(NotebookStorage.DefaultDataDirectory);

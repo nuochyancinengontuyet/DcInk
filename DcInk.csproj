@@ -9,7 +9,7 @@
     <AssemblyName>DcInk</AssemblyName>
     <RootNamespace>DcInk</RootNamespace>
     <ApplicationTitle>DcInk</ApplicationTitle>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
     <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>

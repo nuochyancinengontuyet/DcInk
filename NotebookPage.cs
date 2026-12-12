@@ -86,6 +86,7 @@ public sealed record StrokeTransformChange(
 public sealed class NotebookPage : INotifyPropertyChanged
 {
     private string _title;
+    private int _number;
     private bool _isFavorite;
     private PaperStyle _paperStyle;
     private PageLayer _activeLayer;
@@ -127,6 +128,20 @@ public sealed class NotebookPage : INotifyPropertyChanged
 
     public string Id { get; }
 
+    public int Number
+    {
+        get => _number;
+        internal set
+        {
+            if (_number == value) return;
+            _number = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(DisplayTitle));
+        }
+    }
+
+    public string DisplayTitle => Title == $"Trang {Number}" ? string.Empty : Title;
+
     internal bool NeedsLayerMigration { get; set; }
 
     public bool IsFavorite
@@ -151,6 +166,7 @@ public sealed class NotebookPage : INotifyPropertyChanged
             {
                 _title = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(DisplayTitle));
             }
         }
     }

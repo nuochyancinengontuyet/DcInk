@@ -16,16 +16,70 @@ internal static class Program
         try
         {
             CheckGeometry();
+            CheckContinuousPages();
+            CheckPageSurface();
             CheckLegacy(Path.Combine(temp.FullName, "legacy"));
             var pages = RoundTrip(temp.FullName);
             CheckRendering(temp.FullName, pages);
             CheckCorruptLayer(temp.FullName);
-            Console.WriteLine("PASS: shapes, legacy ink, notebook, thumbnails, layer visibility and PDF");
+            Console.WriteLine("PASS: continuous layout, append gestures, shapes, legacy ink, notebook, thumbnails, layer visibility and PDF");
         }
         finally
         {
             temp.Delete(recursive: true);
         }
+    }
+
+    private static void CheckContinuousPages()
+    {
+        foreach (double zoom in new[] { 0.25, 0.67, 1, 2.5 })
+        {
+            var layout = new PageLayout(1200 * zoom, 840 * zoom, 610, 150, true);
+            var next = layout with { SheetHeight = 840, SheetWidth = 1200 };
+            foreach (var index in new[] { 0, 1, 75, 149 })
+            {
+                var start = layout.Start(index);
+                var (first, last) = layout.VisibleRange(start);
+                Check(first <= index && last >= index && first >= 0 && last < layout.Count &&
+                      last - first <= 6, "Virtualized page range");
+                Check(layout.Nearest(start + 305) == index, "Focus after page navigation");
+                var y = layout.PageTop(index) + 0.7 * layout.SheetHeight;
+                Check(Math.Abs(layout.Remap(y, next) - next.PageTop(index) - 0.7 * next.SheetHeight) < .001,
+                    "Zoom changed the point under the pointer");
+            }
+            Check(layout.Height >= layout.Start(149) + layout.ViewHeight - .001, "Cannot scroll to final sheet");
+            var single = layout with { Continuous = false };
+            Check(single.PageTop(149) == single.PageTop(0) && single.Start(149) == 0, "Single sheet layout");
+        }
+
+        var gesture = new AppendGesture();
+        Check(!gesture.Wheel(120, false, 100), "Created page before reaching end");
+        Check(!gesture.Wheel(32, true, 150) && gesture.Wheel(32, true, 170), "Trackpad accumulation");
+        for (long time = 200; time <= 1600; time += 50)
+            Check(!gesture.Wheel(120, true, time), "A single fling appended more than one page");
+        Check(gesture.Wheel(120, true, 2600), "Second deliberate scroll was ignored");
+        Check(!gesture.Wheel(-120, true, 2700), "Scrolling up appended a page");
+    }
+
+    private static void CheckPageSurface()
+    {
+        var top = new PageLayer("top", "Bút", Ink(ShapeKind.Line));
+        var bottom = new PageLayer("bottom", "Nền", Ink(ShapeKind.Ellipse), isLocked: true);
+        var page = new NotebookPage("page", "Trang 1", layers: [top, bottom], activeLayerId: top.Id);
+        var sheet = new PageSurface(page);
+        Check(sheet.Ink.Strokes == top.Strokes && sheet.Below.Children.Count == 1, "Active sheet layers");
+        var oldPresenter = (System.Windows.Controls.InkPresenter)sheet.Below.Children[0];
+        page.ActiveLayer = bottom;
+        sheet.SyncLayers();
+        Check(sheet.Ink.Strokes == bottom.Strokes && !sheet.Ink.IsHitTestVisible &&
+              oldPresenter.Strokes.Count == 0 && sheet.Above.Children.Count == 1, "Switch to locked layer");
+        sheet.Disconnect();
+        Check(sheet.Ink.Strokes.Count == 0 && sheet.Above.Children.Count == 0 && page.StrokeCount == 2,
+            "Detaching a sheet must preserve its ink");
+        var restored = new PageSurface(page);
+        Check(restored.Ink.Strokes == bottom.Strokes && restored.Above.Children.Count == 1,
+            "Returning to an offscreen sheet");
+        restored.Disconnect();
     }
 
     private static void CheckGeometry()

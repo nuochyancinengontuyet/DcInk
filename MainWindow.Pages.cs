@@ -106,6 +106,7 @@ public partial class MainWindow
         }
 
         _pages.Move(index, destination);
+        RevealCurrentPage(animate: false);
         PageListBox.ScrollIntoView(_pages[destination]);
         _manifestDirty = true;
         ScheduleAutoSave();
